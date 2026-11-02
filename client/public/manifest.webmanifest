@@ -1,0 +1,14 @@
+{
+  "name": "نظام نقاط البيع والمخزون للفروع",
+  "short_name": "نقاط البيع",
+  "lang": "ar-SA",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6fa",
+  "theme_color": "#0d1d32",
+  "icons": [
+    { "src": "/icon-192.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

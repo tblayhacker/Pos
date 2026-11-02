@@ -1,0 +1,2 @@
+-- Additive migration only; intentionally not applied.
+CREATE TABLE `returns` (`id` int AUTO_INCREMENT PRIMARY KEY, `saleId` int NOT NULL, `saleItemId` int NOT NULL, `deviceId` int NOT NULL, `imei` varchar(15) NOT NULL UNIQUE, `branchId` int NOT NULL, `reason` text NOT NULL, `disposition` enum('restock','repair','damaged') NOT NULL, `createdBy` int NOT NULL, `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY `returns_sale_idx` (`saleId`));

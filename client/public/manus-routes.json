@@ -1,0 +1,15 @@
+{
+  "routes": [
+    { "path": "/", "title": "لوحة التحكم" },
+    { "path": "/pos", "title": "نقطة البيع" },
+    { "path": "/purchases", "title": "شراء جهاز" },
+    { "path": "/inventory", "title": "المخزون" },
+    { "path": "/customers", "title": "العملاء والموردون" },
+    { "path": "/returns", "title": "المرتجعات" },
+    { "path": "/branches", "title": "الفروع" },
+    { "path": "/team", "title": "الحسابات والصلاحيات" },
+    { "path": "/sync-conflicts", "title": "مراجعة المزامنة" },
+    { "path": "/backups", "title": "النسخ الاحتياطي" },
+    { "path": "/settings", "title": "إعدادات النظام" }
+  ]
+}
