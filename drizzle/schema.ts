@@ -1,5 +1,7 @@
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, uniqueIndex, index } from "drizzle-orm/mysql-core";
 
+export { deviceMovements, movementPayments, cashDays, cashEntries, cashClosings } from "../server/operations/schema";
+
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
   openId: varchar("openId", { length: 64 }).notNull().unique(),

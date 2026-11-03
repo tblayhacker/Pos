@@ -1,73 +1,403 @@
-import { trpc } from "@/lib/trpc";
-import { formatSar } from "@/lib/money";
-import { Activity, ArrowDownLeft, ArrowUpLeft, Boxes, CalendarDays, CircleDollarSign, Clock3, Package, RefreshCw, ShieldAlert } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { useLocation } from "wouter";
+import { ACCOUNT_STATUS_KEY, type AccountStatus } from "@/account/api";
+import { getExpectedPrincipal } from "@/lib/principal";
 import type { BranchView } from "@/lib/types";
+import type { ReportData, ReportInput, ReportInsight } from "@shared/reporting";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Building2,
+  Clock3,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
+import { useLocation } from "wouter";
+import { ReportControls } from "@/reports/ReportControls";
+import { ScopedReport } from "@/reports/ScopedReport";
+import { acceptsReport, reportScopeKey } from "@/reports/snapshot";
+import {
+  count,
+  dateLabel,
+  presetRange,
+  rangeLabel,
+  tabs,
+  type Preset,
+  type ReportRange,
+  type ReportTab,
+} from "@/reports/format";
+import "@/reports/reporting.css";
 
-type Summary = {
-  branchId: number; availableDevices: number; inventoryCostHalala: number;
-  salesTotalHalala: number; netSalesHalala: number; returnTotalHalala: number;
-  paymentSummary: Array<{ method: string; completedHalala: number; pendingHalala: number }>;
-  dailyTotals: Array<{ date: string; totalHalala: number }>; lastUpdatedAt: string;
-  recentSales: Array<{ id: number; branchId: number; transactionId: string; totalHalala: number; soldAt: Date | string; status: string }>;
+type Props = {
+  branches: BranchView[];
+  branchId: number;
+  online: boolean;
+  userRole?: string;
 };
-const labels: Record<string, string> = { cash: "نقد", card: "فيزا", mada_model: "مدى / نقاط بيع", bank_transfer: "تحويل بنكي", tabby_model: "تابي", tamara_model: "تمارا", emkan_model: "إمكان", other: "أخرى" };
-const statusLabels: Record<string, string> = { completed: "مسجلة", returned: "مرتجعة", pending_sync: "بانتظار المزامنة", sync_conflict: "قيد المراجعة" };
-const dateFormatter = new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" });
-export default function DashboardPage({ branches, branchId, online }: { branches: BranchView[]; branchId: number; online: boolean }) {
-  const api = trpc.useUtils();
-  const [, navigate] = useLocation();
-  const [summaries, setSummaries] = useState<Summary[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  const [days, setDays] = useState(7);
-  const [epoch, setEpoch] = useState(0);
-  const branchKey = branches.map(branch => branch.id).sort((a, b) => a - b).join(",");
-  useEffect(() => {
-    let cancelled = false;
-    if (!online || !branchKey) { setLoading(false); return; }
-    const load = async () => {
-      setLoading(true);
-      const endDate = new Date();
-      const startDate = new Date(endDate); startDate.setUTCDate(endDate.getUTCDate() - days + 1);
-      try {
-        const rows = await Promise.all(branchKey.split(",").map(id => api.dashboard.summary.fetch({ branchId: Number(id), start: startDate, end: endDate })));
-        if (!cancelled) { setSummaries(rows as Summary[]); setError(false); }
-      } catch { if (!cancelled) setError(true); }
-      finally { if (!cancelled) setLoading(false); }
-    };
-    void load();
-    const timer = window.setInterval(() => { void load(); }, 20_000);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [api, online, branchKey, days, epoch]);
-  const visible = useMemo(() => summaries.filter(row => !branchId || row.branchId === branchId), [branchId, summaries]);
-  const total = (field: "availableDevices" | "inventoryCostHalala" | "salesTotalHalala" | "netSalesHalala" | "returnTotalHalala") => visible.reduce((sum, row) => sum + row[field], 0);
-  const recent = visible.flatMap(row => row.recentSales).sort((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime()).slice(0, 8);
-  const payments = useMemo(() => {
-    const map = new Map<string, { method: string; completed: number; pending: number }>();
-    visible.forEach(row => row.paymentSummary.forEach(line => { const entry = map.get(line.method) ?? { method: line.method, completed: 0, pending: 0 }; entry.completed += line.completedHalala; entry.pending += line.pendingHalala; map.set(line.method, entry); }));
-    return [...map.values()].sort((a, b) => b.completed + b.pending - a.completed - a.pending);
-  }, [visible]);
-  const chart = useMemo(() => {
-    const map = new Map<string, number>();
-    visible.forEach(row => row.dailyTotals.forEach(day => map.set(day.date, (map.get(day.date) ?? 0) + day.totalHalala)));
-    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [visible]);
-  const maxChart = Math.max(1, ...chart.map(([, value]) => Math.abs(value)));
-  const paymentsTotal = payments.reduce((sum, row) => sum + row.completed + row.pending, 0);
-  const lastUpdate = visible.map(row => row.lastUpdatedAt).sort()[0];
-  const hasData = visible.length > 0;
-  return <div>
-    <div className="dashboard-intro"><div><h2>الصورة الكاملة لفروعك</h2><p>مبيعاتك ومخزونك في مكان واحد. الأرقام من العمليات المسجلة، لا من بيانات افتراضية.</p></div><div className="dashboard-date"><CalendarDays size={16} /><span>{new Intl.DateTimeFormat("ar-SA", { dateStyle: "long", timeZone: "Asia/Riyadh" }).format(new Date())}</span></div></div>
-    {!online && <div className="notice warning" style={{ marginBottom: 20 }}><ShieldAlert size={18} /><div><strong>آخر مؤشرات تم تحميلها في هذه الجلسة</strong>لا تتحدث اللوحة المركزية دون الإنترنت؛ العمليات المحلية لم تصل إلى المدير بعد.</div></div>}
-    {error && <div className="error-inline">تعذر تحديث المؤشرات؛ الأرقام الظاهرة قديمة إن وجدت. <button className="text-button" onClick={() => setEpoch(value => value + 1)}>إعادة المحاولة</button></div>}
-    <div className="metric-grid"><Metric icon={<CircleDollarSign size={20} />} label="المبيعات المسجلة" value={hasData ? formatSar(total("salesTotalHalala")) : "—"} foot={`خلال ${days} أيام · يشمل رصيد الاستبدال`} /><Metric icon={<Activity size={20} />} label="الصافي بعد المرتجعات" value={hasData ? formatSar(total("netSalesHalala")) : "—"} foot="صافي تشغيلي؛ ليس صافي الأرباح" /><Metric icon={<Package size={20} />} label="أجهزة متاحة للبيع" value={hasData ? total("availableDevices").toLocaleString("ar-SA") : "—"} foot={branchId ? "في الفرع المحدد" : "مجموع الفروع المسموح بها"} /><Metric icon={<Boxes size={20} />} label="قيمة المخزون بالتكلفة" value={hasData ? formatSar(total("inventoryCostHalala")) : "—"} foot="تكلفة شراء الأجهزة المتاحة" /></div>
-    <div className="dashboard-grid"><section className="panel"><div className="panel-heading"><div><h3>حركة المبيعات</h3><p>صافي الفواتير المسجلة بعد المرتجعات في الفترة</p></div><select className="dashboard-period" aria-label="فترة التقرير" value={days} onChange={event => setDays(Number(event.target.value))}><option value={7}>آخر ٧ أيام</option><option value={14}>آخر ١٤ يوماً</option><option value={30}>آخر ٣٠ يوماً</option></select></div>
-      {chart.length ? <div className="chart-area" style={{ overflowX: "auto" }} aria-label="المبيعات اليومية"><div className="dashboard-chart-columns">{chart.map(([date, value], index) => <div className="chart-column" key={date} title={`${date}: ${formatSar(value)}`}><div className="chart-bars"><div className="chart-bar" style={{ height: `${value ? Math.max(3, Math.abs(value) / maxChart * 100) : 0}%`, background: value < 0 ? "#d97706" : undefined }} /></div><span className="chart-label">{days <= 14 || index % 5 === 0 ? new Intl.DateTimeFormat("ar-SA", { day: "numeric", month: "numeric", calendar: "gregory" }).format(new Date(`${date}T12:00:00Z`)) : "·"}</span></div>)}</div></div> : <div className="empty-state"><div><div className="empty-state-icon"><Activity size={25} /></div><strong>هنا تبدأ قصة المبيعات</strong><p>ستظهر حركة الفروع بعد إضافة الفروع وتسجيل أول عملية.</p><button className="button" style={{ marginTop: 14 }} onClick={() => navigate("/pos")}>انتقل إلى نقطة البيع <ArrowUpLeft size={15} /></button></div></div>}
-      <div className="dashboard-update"><Clock3 size={13} /><span>{loading ? "جارٍ تحديث المؤشرات…" : lastUpdate ? `آخر تحديث: ${dateFormatter.format(new Date(lastUpdate))}` : "لا توجد مؤشرات محملة بعد"}</span><button className="icon-quiet" disabled={!online || loading} onClick={() => setEpoch(value => value + 1)} aria-label="تحديث مؤشرات الفروع"><RefreshCw size={14} /></button></div>
-    </section><section className="panel"><div className="panel-heading"><div><h3>المخزون حسب الفرع</h3><p>الأجهزة المتاحة وتكلفة شرائها</p></div><span className="tag neutral">{branches.length} / ٣ فروع</span></div>{!branches.length ? <div className="empty-state"><div><div className="empty-state-icon"><Boxes size={24} /></div><strong>جهّز فروعك أولاً</strong><p>أضف أسماء الفروع الحقيقية من قسم الفروع.</p><button className="button primary" style={{ marginTop: 15 }} onClick={() => navigate("/branches")}>إضافة فرع <ArrowUpLeft size={15} /></button></div></div> : <div className="branch-list">{branches.map(branch => { const row = summaries.find(item => item.branchId === branch.id); return <div className="branch-row" key={branch.id}><div className="branch-info"><div className="branch-badge">{branch.code.slice(0, 3)}</div><div><strong>{branch.name}</strong><span>{row ? `${row.availableDevices.toLocaleString("ar-SA")} جهاز متاح` : "لم تصل المؤشرات"}</span></div></div><div className="branch-total">{row ? formatSar(row.inventoryCostHalala) : "—"}</div></div>; })}</div>}<div className="notice" style={{ marginTop: 20 }}><ArrowDownLeft size={17} /><div><strong>المرتجعات في الفترة</strong>{hasData ? formatSar(total("returnTotalHalala")) : "—"} · تُحتسب بتاريخ تسجيل الإرجاع.</div></div></section></div>
-    <div className="dashboard-grid" style={{ marginTop: 20 }}><section className="panel"><div className="panel-heading"><div><h3>آخر الفواتير</h3><p>المبلغ المعروض هو المستحق بعد خصم رصيد الاستبدال، وليس تسوية دفع</p></div><span className="tag neutral">{recent.length} فاتورة</span></div>{!recent.length ? <div className="empty-state"><div><div className="empty-state-icon"><CircleDollarSign size={24} /></div><strong>لا توجد فواتير مسجلة</strong><p>اعتمد أول عملية بيع لتظهر هنا مع رقمها والفرع والتاريخ.</p></div></div> : <div className="table-wrap"><table className="data-table"><thead><tr><th>الفاتورة</th><th>الفرع</th><th>التاريخ</th><th>الإجمالي</th><th>الحالة</th></tr></thead><tbody>{recent.map(sale => <tr key={sale.id}><td>#{sale.id}</td><td>{branches.find(branch => branch.id === sale.branchId)?.name}</td><td>{dateFormatter.format(new Date(sale.soldAt))}</td><td>{formatSar(sale.totalHalala)}</td><td><span className={`tag ${sale.status === "completed" ? "good" : "warn"}`}>{statusLabels[sale.status] ?? "قيد المراجعة"}</span></td></tr>)}</tbody></table></div>}</section><section className="panel"><div className="panel-heading"><div><h3>توزيع وسائل الدفع</h3><p>المبالغ المدفوعة فقط، دون رصيد الاستبدال</p></div></div>{!payments.length ? <div className="empty-state"><div><div className="empty-state-icon"><CircleDollarSign size={24} /></div><strong>توزيع الدفع سيظهر هنا</strong><p>نقد، مدى، فيزا، تحويل، تابي، تمارا وإمكان.</p></div></div> : <div className="payment-breakdown">{payments.map(row => <div className="payment-breakdown-row" key={row.method}><div><span>{labels[row.method] ?? "أخرى"}</span><strong>{formatSar(row.completed + row.pending)}</strong></div><div className="payment-breakdown-bar"><span style={{ width: `${paymentsTotal ? (row.completed + row.pending) / paymentsTotal * 100 : 0}%` }} /></div><small>مسجل: {formatSar(row.completed)} · بانتظار التحقق: {formatSar(row.pending)}</small></div>)}</div>}<p className="form-hint" style={{ marginTop: 20 }}>تكاملات الدفع الخارجي غير مفعّلة؛ هذا ليس كشف تسوية صادراً من مزودي الدفع.</p></section></div>
-  </div>;
+type Snapshot = { scope: string; report: ReportData };
+export default function DashboardPage(props: Props) {
+  // Subscribe to the already verified account query; never initiate a second account request.
+  const client = useQueryClient();
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      client.getQueryCache().subscribe(event => {
+        const key = event.query.queryKey;
+        if (
+          key.length === 2 &&
+          key[0] === ACCOUNT_STATUS_KEY[0] &&
+          key[1] === ACCOUNT_STATUS_KEY[1]
+        )
+          notify();
+      }),
+    [client]
+  );
+  const getAccount = useCallback(
+    () => client.getQueryData<AccountStatus>(ACCOUNT_STATUS_KEY),
+    [client]
+  );
+  const account = useSyncExternalStore(subscribe, getAccount, getAccount);
+  const user = account?.user;
+  const role = user?.accountRole ?? props.userRole;
+  if (role === "employee" || props.userRole === "employee")
+    return (
+      <section className="r-workspace">
+        <div className="r-alert" role="alert">
+          <ShieldCheck size={20} />
+          <div>
+            <strong>تقارير الإدارة غير متاحة لحساب الموظف</strong>استخدم شاشات
+            التشغيل المصرح بها؛ لا تعرض هذه الصفحة تكاليف أو أرباحاً للموظفين.
+          </div>
+        </div>
+      </section>
+    );
+  if (
+    !user ||
+    !["owner", "general_manager", "branch_manager"].includes(role ?? "") ||
+    account?.locked ||
+    user.accountStatus !== "active"
+  )
+    return (
+      <section className="r-workspace">
+        <div className="r-alert" role="status">
+          <ShieldCheck size={20} />
+          <div>
+            <strong>يلزم حساب إدارة موثق لعرض التقرير</strong>أعد التحقق من
+            الجلسة والصلاحية قبل تحميل بيانات الفروع.
+          </div>
+        </div>
+      </section>
+    );
+  return <ReportDashboard key={user.id} {...props} ownerId={user.id} />;
 }
-function Metric({ icon, label, value, foot }: { icon: React.ReactNode; label: string; value: string; foot: string }) { return <article className="metric-card"><div className="metric-head"><span>{label}</span><span className="metric-icon">{icon}</span></div><div className="metric-value">{value}</div><div className="metric-foot">{foot}</div></article>; }
+function ReportDashboard({
+  branches,
+  branchId,
+  online,
+  ownerId,
+}: Props & { ownerId: number }) {
+  const [, navigate] = useLocation();
+  const [range, setRange] = useState<ReportRange>(() => presetRange("today"));
+  const [preset, setPreset] = useState<Preset>("today");
+  const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<ReportTab>("overview");
+  const [focusedInvoice, setFocusedInvoice] = useState<number>();
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const acceptedSnapshot = useRef<Snapshot | null>(null);
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const [busy, setBusy] = useState({ scope: "", active: false });
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  useEffect(() => {
+    if (preset === "custom") return;
+    const updateDay = () => {
+      const next = presetRange(preset);
+      setRange(current =>
+        current.from === next.from && current.to === next.to ? current : next
+      );
+    };
+    const timer = window.setInterval(updateDay, 60_000);
+    return () => window.clearInterval(timer);
+  }, [preset]);
+  const input = useMemo<ReportInput>(
+    () => ({
+      from: range.from,
+      to: range.to,
+      ...(branchId ? { branchId } : {}),
+      ...(search ? { search } : {}),
+    }),
+    [range.from, range.to, branchId, search]
+  );
+  const branchKey = branches
+    .map(branch => branch.id)
+    .sort((a, b) => a - b)
+    .join(",");
+  const allowedIds = useMemo(
+    () => branches.map(branch => branch.id),
+    [branchKey]
+  );
+  const scope = reportScopeKey(ownerId, input, allowedIds);
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    setSnapshot(previous => (previous?.scope === scope ? previous : null));
+    setExportError("");
+    setFocusedInvoice(undefined);
+  }, [scope]);
+  const report = snapshot?.scope === scope ? snapshot.report : null;
+  const loading = busy.scope === scope && busy.active;
+  const selectedBranch = branchId
+    ? branches.find(branch => branch.id === branchId)
+    : undefined;
+  const scopeValid = !branchId || Boolean(selectedBranch);
+  const onAccepted = useCallback(
+    (data: ReportData) => {
+      if (
+        currentScope.current === scope &&
+        getExpectedPrincipal() === ownerId
+      ) {
+        acceptedSnapshot.current = { scope, report: data };
+        setSnapshot({ scope, report: data });
+      }
+    },
+    [scope, ownerId]
+  );
+  const onRejected = useCallback(() => {
+    if (currentScope.current === scope) {
+      acceptedSnapshot.current = null;
+      setSnapshot(null);
+    }
+  }, [scope]);
+  const onBusy = useCallback(
+    (active: boolean) => {
+      if (currentScope.current === scope) setBusy({ scope, active });
+    },
+    [scope]
+  );
+  const onRange = useCallback((next: ReportRange, nextPreset: Preset) => {
+    setRange(next);
+    setPreset(nextPreset);
+  }, []);
+  const onSearch = useCallback((value: string) => setSearch(value), []);
+  const onInsight = useCallback(
+    (insight: ReportInsight) => {
+      const target = insight.target;
+      if (target.tab === "movements" && target.movementId) {
+        navigate(`/movements?movement=${target.movementId}`);
+        return;
+      }
+      if (target.tab === "cash") {
+        setTab("cash");
+        return;
+      }
+      if (target.saleId) {
+        setFocusedInvoice(target.saleId);
+        setTab("sales");
+        return;
+      }
+      setTab(target.tab === "payments" ? "overview" : target.tab);
+      if (target.tab === "payments")
+        setTimeout(
+          () =>
+            document
+              .getElementById("r-payment-breakdown")
+              ?.scrollIntoView({ block: "center", behavior: "auto" }),
+          0
+        );
+    },
+    [navigate]
+  );
+  const download = async () => {
+    if (
+      !report ||
+      exporting ||
+      !acceptsReport(report, input, allowedIds) ||
+      getExpectedPrincipal() !== ownerId
+    )
+      return;
+    const exportScope = scope;
+    const isCurrent = () =>
+      mounted.current &&
+      currentScope.current === exportScope &&
+      acceptedSnapshot.current?.scope === exportScope &&
+      getExpectedPrincipal() === ownerId;
+    setExporting(true);
+    setExportError("");
+    try {
+      const { exportReport } = await import("@/reports/exportReport");
+      if (isCurrent()) await exportReport(report, { isCurrent });
+    } catch (error) {
+      if (isCurrent())
+        setExportError(
+          error instanceof Error
+            ? error.message
+            : "تعذر تجهيز ملف Excel. أعد المحاولة."
+        );
+    } finally {
+      if (mounted.current) setExporting(false);
+    }
+  };
+  const keyboardTab = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ) => {
+    let next: number | undefined;
+    if (event.key === "ArrowLeft") next = (index + 1) % tabs.length;
+    if (event.key === "ArrowRight")
+      next = (index + tabs.length - 1) % tabs.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = tabs.length - 1;
+    if (next !== undefined) {
+      event.preventDefault();
+      setTab(tabs[next].id);
+      document.getElementById(`r-tab-${tabs[next].id}`)?.focus();
+    }
+  };
+  const tabCount = (id: ReportTab) =>
+    !report
+      ? null
+      : id === "sales"
+        ? report.sales.length
+        : id === "purchases"
+          ? report.purchases.length
+          : id === "returns"
+            ? report.returns.length
+            : id === "movements"
+              ? report.movements.currentOpenTotal
+              : null;
+  return (
+    <section className="r-workspace" aria-label="تقارير الفروع">
+      <header className="r-header">
+        <div>
+          <span className="r-eyebrow">A.T POS / مركز التقارير</span>
+          <h2>يومك واضح، وقرارك أدق.</h2>
+          <p>من إجمالي اليوم إلى كل جهاز وفاتورة؛ سجلات فعلية ضمن صلاحياتك.</p>
+        </div>
+        <div className="r-header-actions">
+          <button
+            className="r-button"
+            disabled={!online || loading || !scopeValid || !branches.length}
+            onClick={() => setRefreshEpoch(value => value + 1)}
+          >
+            <RefreshCw size={16} className={loading ? "r-spin" : undefined} />
+            {loading ? "جارٍ التحديث" : "تحديث"}
+          </button>
+          <button
+            className="r-button r-button-primary"
+            onClick={() => void download()}
+            disabled={!report || exporting}
+          >
+            <Download size={16} />
+            {exporting ? "تجهيز Excel…" : "تصدير Excel"}
+          </button>
+        </div>
+      </header>
+      <div className="r-scope-line">
+        <span>
+          <Building2 size={14} />
+          <strong>
+            {selectedBranch?.name ??
+              (branchId ? "فرع غير متاح" : "جميع الفروع المصرح بها")}
+          </strong>
+        </span>
+        <span>{rangeLabel(range)}</span>
+        <span aria-live="polite">
+          <Clock3 size={13} />
+          {report
+            ? `آخر تحديث: ${dateLabel(report.lastUpdatedAt, true)}${online ? "" : " · لقطة سابقة"}`
+            : "لم تُحمّل لقطة لهذا النطاق بعد"}
+        </span>
+      </div>
+      <ReportControls
+        range={range}
+        preset={preset}
+        search={search}
+        onRange={onRange}
+        onSearch={onSearch}
+      />
+      {exportError && (
+        <p className="r-export-error" role="alert">
+          {exportError}
+        </p>
+      )}
+      <div className="r-tabs" role="tablist" aria-label="أقسام التقرير">
+        {tabs.map((item, index) => {
+          const n = tabCount(item.id);
+          return (
+            <button
+              key={item.id}
+              id={`r-tab-${item.id}`}
+              role="tab"
+              aria-selected={tab === item.id}
+              aria-controls={`r-panel-${item.id}`}
+              tabIndex={tab === item.id ? 0 : -1}
+              className={tab === item.id ? "is-active" : ""}
+              onClick={() => setTab(item.id)}
+              onKeyDown={event => keyboardTab(event, index)}
+            >
+              {item.label}
+              {n !== null && <span className="r-tab-count">{count(n)}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {!scopeValid ? (
+        <div className="r-alert" role="alert">
+          <ShieldCheck size={19} />
+          <div>
+            <strong>الفرع المحدد ليس ضمن الفروع المتاحة</strong>اختر فرعاً
+            مصرحاً به من رأس التطبيق؛ لم يُطلب تقرير بنطاق آخر بدلاً منه.
+          </div>
+        </div>
+      ) : !branches.length ? (
+        <div className="r-alert">
+          <Building2 size={19} />
+          <div>
+            <strong>لا توجد فروع متاحة للتقرير</strong>أضف الفروع الحقيقية أو
+            راجع صلاحية حسابك. لا نستخدم فروعاً أو أرقاماً افتراضية.
+          </div>
+        </div>
+      ) : (
+        <ScopedReport
+          key={scope}
+          input={input}
+          ownerId={ownerId}
+          online={online}
+          allowedBranchIds={allowedIds}
+          tab={tab}
+          focusedInvoice={focusedInvoice}
+          refreshEpoch={refreshEpoch}
+          onAccepted={onAccepted}
+          onRejected={onRejected}
+          onBusy={onBusy}
+          onInsight={onInsight}
+        />
+      )}
+      <footer className="r-data-foot">
+        <span>
+          <ShieldCheck size={13} />
+          الربح إجمالي تشغيلي · ليس صافي ربح أو ربحاً ضريبياً
+        </span>
+        <span>
+          <i className="r-rights-mark" aria-hidden="true">
+            M
+          </i>
+          <b dir="ltr">ENG.AMOOODI</b>حقوق التطوير محفوظة
+        </span>
+      </footer>
+    </section>
+  );
+}

@@ -1,0 +1,6 @@
+/* Report-only stylesheet entry; global design.css remains untouched. */
+@import "./reporting-base.css";
+@import "./reporting-metrics.css";
+@import "./reporting-overview.css";
+@import "./reporting-data.css";
+@import "./reporting-responsive.css";

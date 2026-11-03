@@ -1,7 +1,10 @@
 import { COOKIE_NAME } from "@shared/const";
 import { logoutSession } from "./account/service";
 import { readLocalSession, clearSessionCookie } from "./account/sessions";
-import { assertExpectedPrincipal, assertSafeMutation } from "./account/security";
+import {
+  assertExpectedPrincipal,
+  assertSafeMutation,
+} from "./account/security";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import {
@@ -20,6 +23,17 @@ import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import { getDb } from "./db";
 import { getDashboardSummary } from "./dashboard";
 import { hashOperationInput, verifyOperationReplay } from "./idempotency";
+import { assertManagerBranch } from "./reporting/access";
+import { reportsRouter } from "./reporting/router";
+import { operationsRouter, cashDeskRouter } from "./operations";
+import {
+  operationsBackupFields,
+  exportOperationsBackup,
+  hasOperationsData,
+  validateOperationsBackupRelations,
+  deleteOperationsForRestore,
+  restoreOperationsAfterLegacy,
+} from "./operationsBackup";
 import {
   MYSQL_INT_MAX,
   escapeLikeTerm,
@@ -245,13 +259,25 @@ const backupDataSchema = z
     ),
   })
   .strict();
-const backupRestoreSchema = z
-  .object({
-    version: z.literal(1),
-    exportedAt: backupDate,
-    data: backupDataSchema,
-  })
+const backupDataV2Schema = backupDataSchema
+  .extend(operationsBackupFields)
   .strict();
+const backupRestoreSchema = z.discriminatedUnion("version", [
+  z
+    .object({
+      version: z.literal(1),
+      exportedAt: backupDate,
+      data: backupDataSchema,
+    })
+    .strict(),
+  z
+    .object({
+      version: z.literal(2),
+      exportedAt: backupDate,
+      data: backupDataV2Schema,
+    })
+    .strict(),
+]);
 function validateBackupRelations(
   data: z.infer<typeof backupDataSchema>,
   currentUserIds: Set<number>
@@ -432,6 +458,9 @@ async function requireBranch(userId: number, role: string, branchId: number) {
 const branchInput = z.object({ branchId: id });
 
 export const appRouter = router({
+  reports: reportsRouter,
+  movements: operationsRouter,
+  cashDesk: cashDeskRouter,
   assistant: assistantRouter,
   system: systemRouter,
   auth: router({
@@ -607,7 +636,8 @@ export const appRouter = router({
       .mutation(async () => {
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
-          message: "تعيين الحسابات يتم من شاشة الموافقة الجديدة لضمان حالة الحساب وصلاحيات المالك والمدير.",
+          message:
+            "تعيين الحسابات يتم من شاشة الموافقة الجديدة لضمان حالة الحساب وصلاحيات المالك والمدير.",
         });
       }),
   }),
@@ -809,13 +839,19 @@ export const appRouter = router({
             const [receipt] = await tx
               .select()
               .from(operationReceipts)
-              .where(and(
-                eq(operationReceipts.kind, "sale"),
-                eq(operationReceipts.transactionId, input.transactionId)
-              ))
+              .where(
+                and(
+                  eq(operationReceipts.kind, "sale"),
+                  eq(operationReceipts.transactionId, input.transactionId)
+                )
+              )
               .limit(1);
             if (existing)
-              await requireBranch(ctx.user.id, ctx.user.role, existing.branchId);
+              await requireBranch(
+                ctx.user.id,
+                ctx.user.role,
+                existing.branchId
+              );
             if (existing || receipt)
               return {
                 saleId: verifyOperationReplay({
@@ -1105,13 +1141,19 @@ export const appRouter = router({
             const [receipt] = await tx
               .select()
               .from(operationReceipts)
-              .where(and(
-                eq(operationReceipts.kind, "purchase"),
-                eq(operationReceipts.transactionId, input.transactionId)
-              ))
+              .where(
+                and(
+                  eq(operationReceipts.kind, "purchase"),
+                  eq(operationReceipts.transactionId, input.transactionId)
+                )
+              )
               .limit(1);
             if (existing)
-              await requireBranch(ctx.user.id, ctx.user.role, existing.branchId);
+              await requireBranch(
+                ctx.user.id,
+                ctx.user.role,
+                existing.branchId
+              );
             if (existing || receipt)
               return {
                 purchaseId: verifyOperationReplay({
@@ -1202,7 +1244,7 @@ export const appRouter = router({
         })
       )
       .query(async ({ ctx, input }) => {
-        await requireBranch(ctx.user.id, ctx.user.role, input.branchId);
+        await assertManagerBranch(await dbOrFail(), ctx.user, input.branchId);
         let range;
         try {
           range = resolveDashboardDateRange(
@@ -1434,36 +1476,43 @@ export const appRouter = router({
   backup: router({
     export: ownerProcedure.query(async () => {
       const db = await dbOrFail();
-      const [bs, bu, dev, cu, sa, si, pa, pu, ret, au, sc] = await Promise.all([
-        db.select().from(branches),
-        db.select().from(branchUsers),
-        db.select().from(inventoryDevices),
-        db.select().from(customers),
-        db.select().from(sales),
-        db.select().from(saleItems),
-        db.select().from(payments),
-        db.select().from(purchases),
-        db.select().from(returns),
-        db.select().from(auditEvents),
-        db.select().from(syncConflicts),
-      ]);
-      return {
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        data: {
-          branches: bs,
-          branchUsers: bu,
-          inventoryDevices: dev,
-          customers: cu,
-          sales: sa,
-          saleItems: si,
-          payments: pa,
-          purchases: pu,
-          returns: ret,
-          auditEvents: au,
-          syncConflicts: sc,
+      return db.transaction(
+        async tx => {
+          const [bs, bu, dev, cu, sa, si, pa, pu, ret, au, sc] =
+            await Promise.all([
+              tx.select().from(branches),
+              tx.select().from(branchUsers),
+              tx.select().from(inventoryDevices),
+              tx.select().from(customers),
+              tx.select().from(sales),
+              tx.select().from(saleItems),
+              tx.select().from(payments),
+              tx.select().from(purchases),
+              tx.select().from(returns),
+              tx.select().from(auditEvents),
+              tx.select().from(syncConflicts),
+            ]);
+          return {
+            version: 2 as const,
+            exportedAt: new Date().toISOString(),
+            data: {
+              branches: bs,
+              branchUsers: bu,
+              inventoryDevices: dev,
+              customers: cu,
+              sales: sa,
+              saleItems: si,
+              payments: pa,
+              purchases: pu,
+              returns: ret,
+              auditEvents: au,
+              syncConflicts: sc,
+              ...(await exportOperationsBackup(tx)),
+            },
+          };
         },
-      };
+        { isolationLevel: "repeatable read" }
+      );
     }),
     restore: ownerProcedure
       .input(
@@ -1475,7 +1524,8 @@ export const appRouter = router({
           .strict()
       )
       .mutation(async ({ ctx, input }) => {
-        const d = input.backup.data;
+        const b = input.backup;
+        const d = b.data;
         const total = Object.values(d).reduce((n, a) => n + a.length, 0);
         if (total > 50_000)
           throw new TRPCError({
@@ -1494,53 +1544,68 @@ export const appRouter = router({
             });
         const db = await dbOrFail();
         const existingUsers = await db.select({ id: users.id }).from(users);
-        validateBackupRelations(d, new Set(existingUsers.map(u => u.id)));
+        const userIds = new Set(existingUsers.map(u => u.id));
+        validateBackupRelations(d, userIds);
+        if (b.version === 2)
+          validateOperationsBackupRelations(b.data, b.data, userIds);
         try {
-          await db.transaction(async tx => {
-            // Version-1 backups have no fingerprints. Never reuse stale receipts
-            // after replacing domain rows; restored operations must fail closed.
-            await tx.delete(operationReceipts);
-            await tx.delete(returns);
-            await tx.delete(payments);
-            await tx.delete(saleItems);
-            await tx.delete(sales);
-            await tx.delete(purchases);
-            await tx.delete(inventoryDevices);
-            await tx.delete(customers);
-            await tx.delete(branchUsers);
-            await tx.delete(syncConflicts);
-            await tx.delete(auditEvents);
-            await tx.delete(branches);
-            if (d.branches.length) await tx.insert(branches).values(d.branches);
-            if (d.branchUsers.length)
-              await tx.insert(branchUsers).values(d.branchUsers);
-            if (d.inventoryDevices.length)
-              await tx.insert(inventoryDevices).values(d.inventoryDevices);
-            if (d.customers.length)
-              await tx.insert(customers).values(d.customers);
-            if (d.sales.length) await tx.insert(sales).values(d.sales);
-            if (d.saleItems.length)
-              await tx.insert(saleItems).values(d.saleItems);
-            if (d.payments.length) await tx.insert(payments).values(d.payments);
-            if (d.purchases.length)
-              await tx.insert(purchases).values(d.purchases);
-            if (d.returns.length) await tx.insert(returns).values(d.returns);
-            if (d.syncConflicts.length)
-              await tx.insert(syncConflicts).values(d.syncConflicts);
-            if (d.auditEvents.length)
-              await tx.insert(auditEvents).values(d.auditEvents);
-            const counts = Object.fromEntries(
-              Object.entries(d).map(([key, rows]) => [key, rows.length])
-            );
-            await tx.insert(auditEvents).values({
-              branchId: d.branches[0]?.id ?? 0,
-              entityType: "backup",
-              entityId: 0,
-              action: "restored",
-              actorId: ctx.user.id,
-              details: JSON.stringify({ counts }),
-            });
-          });
+          await db.transaction(
+            async tx => {
+              if (b.version === 1 && (await hasOperationsData(tx))) {
+                throw new TRPCError({
+                  code: "PRECONDITION_FAILED",
+                  message:
+                    "هذه النسخة القديمة لا تتضمن حركات الأجهزة والصندوق الموجودة. استخدم نسخة كاملة من الإصدار الثاني؛ لم تتغير البيانات.",
+                });
+              }
+              await deleteOperationsForRestore(tx);
+              await tx.delete(returns);
+              await tx.delete(payments);
+              await tx.delete(saleItems);
+              await tx.delete(sales);
+              await tx.delete(purchases);
+              await tx.delete(inventoryDevices);
+              await tx.delete(customers);
+              await tx.delete(branchUsers);
+              await tx.delete(syncConflicts);
+              await tx.delete(auditEvents);
+              await tx.delete(branches);
+              if (d.branches.length)
+                await tx.insert(branches).values(d.branches);
+              if (d.branchUsers.length)
+                await tx.insert(branchUsers).values(d.branchUsers);
+              if (d.inventoryDevices.length)
+                await tx.insert(inventoryDevices).values(d.inventoryDevices);
+              if (d.customers.length)
+                await tx.insert(customers).values(d.customers);
+              if (d.sales.length) await tx.insert(sales).values(d.sales);
+              if (d.saleItems.length)
+                await tx.insert(saleItems).values(d.saleItems);
+              if (d.payments.length)
+                await tx.insert(payments).values(d.payments);
+              if (d.purchases.length)
+                await tx.insert(purchases).values(d.purchases);
+              if (d.returns.length) await tx.insert(returns).values(d.returns);
+              if (d.syncConflicts.length)
+                await tx.insert(syncConflicts).values(d.syncConflicts);
+              if (d.auditEvents.length)
+                await tx.insert(auditEvents).values(d.auditEvents);
+              if (b.version === 2)
+                await restoreOperationsAfterLegacy(tx, b.data);
+              const counts = Object.fromEntries(
+                Object.entries(d).map(([key, rows]) => [key, rows.length])
+              );
+              await tx.insert(auditEvents).values({
+                branchId: d.branches[0]?.id ?? 0,
+                entityType: "backup",
+                entityId: 0,
+                action: "restored",
+                actorId: ctx.user.id,
+                details: JSON.stringify({ counts, version: b.version }),
+              });
+            },
+            { isolationLevel: "repeatable read" }
+          );
         } catch (e) {
           if (e instanceof TRPCError) throw e;
           throw new TRPCError({

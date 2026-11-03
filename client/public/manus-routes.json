@@ -1,6 +1,6 @@
 {
   "routes": [
-    { "path": "/", "title": "لوحة التحكم" },
+    { "path": "/", "title": "تقارير الفروع اليومية" },
     { "path": "/login", "title": "تسجيل دخول A.T POS" },
     { "path": "/register", "title": "إنشاء حساب موظف" },
     { "path": "/forgot-password", "title": "استعادة كلمة المرور" },
@@ -11,6 +11,8 @@
     { "path": "/pos", "title": "نقطة البيع" },
     { "path": "/purchases", "title": "شراء جهاز" },
     { "path": "/inventory", "title": "المخزون" },
+    { "path": "/movements", "title": "الأجهزة خارج المحل" },
+    { "path": "/cash-desk", "title": "تقفيل اليوم والصندوق" },
     { "path": "/customers", "title": "العملاء والموردون" },
     { "path": "/returns", "title": "المرتجعات" },
     { "path": "/branches", "title": "الفروع" },
