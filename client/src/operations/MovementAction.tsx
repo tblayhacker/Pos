@@ -6,6 +6,9 @@ import type {
   MovementPaymentRow,
   PaymentMethod,
 } from "../../../server/operations/contracts";
+import VoiceCommandAssistant, {
+  type AssistantFormDraft,
+} from "../components/VoiceCommandAssistant";
 import { OpsDialog, OpsField, OpsFeedback, operationMethodLabels } from "./ui";
 
 export type MovementActionValue = {
@@ -50,6 +53,22 @@ export function MovementAction({
     value => value.isPending
   );
   const { item, mode } = action;
+  const applyMovementActionDraft = (draft: AssistantFormDraft) => {
+    const fields = draft.fields;
+    setError(null);
+    if (fields.amountRiyal !== null && fields.amountRiyal > 0)
+      setAmount(fields.amountRiyal.toFixed(2));
+    if (
+      fields.paymentMethod &&
+      Object.prototype.hasOwnProperty.call(
+        operationMethodLabels,
+        fields.paymentMethod
+      )
+      )
+      setMethod(fields.paymentMethod as PaymentMethod);
+    if (fields.reason) setReason(fields.reason);
+    if (fields.paymentReference) setReference(fields.paymentReference);
+  };
   const belowCost =
     mode === "finalize" &&
     item.expectedAmountHalala !== null &&
@@ -115,6 +134,14 @@ export function MovementAction({
     >
       <form onSubmit={submit}>
         <OpsFeedback error={error} />
+        <div style={{ marginBottom: 14 }}>
+          <VoiceCommandAssistant
+            formKind="movement"
+            validationContext={`movement-action-${mode}`}
+            disabled={busy}
+            onApply={applyMovementActionDraft}
+          />
+        </div>
         <dl className="ops-details">
           <div>
             <dt>رقم الحركة</dt>

@@ -1,6 +1,9 @@
 import type { BranchView } from "@/lib/types";
 import { formatSar } from "@/lib/money";
 import { trpc } from "@/lib/trpc";
+import VoiceCommandAssistant, {
+  type AssistantFormDraft,
+} from "@/components/VoiceCommandAssistant";
 import {
   Archive,
   ArrowDownToLine,
@@ -99,6 +102,15 @@ function CustomersPage({ online }: { online: boolean }) {
     }
   };
 
+  const applyCustomerDraft = (draft: AssistantFormDraft) => {
+    const fields = draft.fields;
+    if (fields.name) setName(fields.name);
+    if (fields.phone) setPhone(fields.phone);
+    if (fields.identityNumber) setIdentityNumber(fields.identityNumber);
+    if (fields.customerKind) setKind(fields.customerKind);
+    toast.info("نُقلت المعلومات المتعرّف عليها إلى الحقول؛ راجعها ثم احفظ السجل بنفسك.");
+  };
+
   return (
     <div>
       <div className="page-heading">
@@ -190,6 +202,11 @@ function CustomersPage({ online }: { online: boolean }) {
           onClose={() => setOpen(false)}
         >
           <form onSubmit={save}>
+            <VoiceCommandAssistant
+              formKind="customer"
+              disabled={!online}
+              onApply={applyCustomerDraft}
+            />
             <div className="form-grid">
               <Field label="الاسم" required>
                 <input

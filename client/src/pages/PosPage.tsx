@@ -1,5 +1,7 @@
 import ImeiCameraScanner from "@/components/ImeiCameraScanner";
-import VoiceCommandAssistant, { type VoiceCommand } from "@/components/VoiceCommandAssistant";
+import VoiceCommandAssistant, {
+  type AssistantFormDraft,
+} from "@/components/VoiceCommandAssistant";
 import { useBranchInventory } from "@/hooks/useBranchInventory";
 import { enqueue, readQueue, writeSnapshot } from "@/lib/offlineQueue";
 import { formatSar, parseHalala } from "@/lib/money";
@@ -29,7 +31,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import "./pos.css";
 
-type PaymentMethod = "cash" | "card" | "bank_transfer" | "mada_model" | "tabby_model" | "tamara_model" | "emkan_model";
+type PaymentMethod = "cash" | "card" | "bank_transfer" | "mada_model" | "tabby_model" | "tamara_model" | "emkan_model" | "other";
 type CartLine = {
   id: number;
   imei: string;
@@ -44,6 +46,7 @@ type CartLine = {
 };
 type PricedCartLine = Omit<CartLine, "suggestedPriceHalala" | "voiceSuggestedPriceHalala" | "priceInput"> & { priceHalala: number };
 type PaymentLine = { id: string; method: PaymentMethod; amount: string };
+type QuickCustomerDraft = { name: string; phone: string; identityNumber: string };
 type TradeInForm = {
   personName: string;
   identityNumber: string;
@@ -82,6 +85,7 @@ const paymentMethods: { value: PaymentMethod; label: string; shortLabel: string 
   { value: "tabby_model", label: "تابي", shortLabel: "تابي" },
   { value: "tamara_model", label: "تمارا", shortLabel: "تمارا" },
   { value: "emkan_model", label: "إمكان", shortLabel: "إمكان" },
+  { value: "other", label: "طريقة أخرى", shortLabel: "أخرى" },
 ];
 
 const blankPayment = (): PaymentLine => ({ id: crypto.randomUUID(), method: "cash", amount: "" });
@@ -129,6 +133,7 @@ export default function PosPage({ ownerId, branch, online, onQueueChange }: { ow
   const inventory = useBranchInventory(ownerId, branchId, online);
   const api = trpc.useUtils();
   const createSale = trpc.sales.create.useMutation();
+  const createCustomer = trpc.customers.create.useMutation();
   const customers = trpc.customers.list.useQuery({ limit: 100 }, { enabled: online, retry: false, staleTime: 60_000 });
   const searchInputRef = useRef<HTMLInputElement>(null);
   const voiceAssistantRef = useRef<HTMLDivElement>(null);
@@ -138,6 +143,8 @@ export default function PosPage({ ownerId, branch, online, onQueueChange }: { ow
   const [payments, setPayments] = useState<PaymentLine[]>([blankPayment()]);
   const [customerId, setCustomerId] = useState<number | undefined>();
   const [customerSearch, setCustomerSearch] = useState("");
+  const [customerDialogOpen, setCustomerDialogOpen] = useState(false);
+  const [customerDraft, setCustomerDraft] = useState<QuickCustomerDraft>({ name: "", phone: "", identityNumber: "" });
   const [belowCostReason, setBelowCostReason] = useState("");
   const [tradeInEnabled, setTradeInEnabled] = useState(false);
   const [tradeIn, setTradeIn] = useState<TradeInForm>(blankTradeIn);
@@ -313,16 +320,113 @@ export default function PosPage({ ownerId, branch, online, onQueueChange }: { ow
   const removePayment = (id: string) => setPayments(current => current.length <= 1 ? current : current.filter(line => line.id !== id));
   const updateTradeIn = (key: keyof TradeInForm, value: string) => setTradeIn(current => ({ ...current, [key]: value }));
 
-  const applyVoiceCommand = (command: VoiceCommand) => {
-    if (command.intent === "purchase") {
-      toast.info("هذا اقتراح لشراء جهاز؛ سجله من صفحة المشتريات بعد مراجعة بيانات البائع.");
+  const applyCustomerDraft = (draft: AssistantFormDraft) => {
+    const fields = draft.fields;
+    setCustomerDraft(current => ({
+      name: fields.name ?? current.name,
+      phone: fields.phone ?? current.phone,
+      identityNumber: fields.identityNumber ?? current.identityNumber,
+    }));
+  };
+
+  const applySaleDraft = (draft: AssistantFormDraft) => {
+    const fields = draft.fields;
+    const deviceQuery = [fields.company, fields.model].filter(Boolean).join(" ");
+    if (fields.imei) setSearch(fields.imei);
+    else if (fields.imeiLast4) setSearch(fields.imeiLast4);
+    else if (deviceQuery) setSearch(deviceQuery);
+    if (fields.amountRiyal !== null && fields.amountRiyal > 0)
+      setVoicePrice(Math.round(fields.amountRiyal * 100));
+    if (fields.payments.length > 0) {
+      const unsupportedPayments = fields.payments.filter(payment =>
+        !paymentMethods.some(method => method.value === payment.method)
+      );
+      setPayments(fields.payments.map(payment => ({
+        id: crypto.randomUUID(),
+        method: paymentMethods.find(method => method.value === payment.method)?.value ?? "other",
+        amount: payment.amountRiyal === null ? "" : payment.amountRiyal.toFixed(2),
+      })));
+      if (unsupportedPayments.length > 0)
+        toast.warning("توجد وسيلة غير معروفة؛ عُرضت كطريقة أخرى حتى تراجعها وتختار الخيار المعتمد.");
+    } else if (fields.paymentMethod && paymentMethods.some(method => method.value === fields.paymentMethod)) {
+      setPayments(current => current.map((line, index) =>
+        index === 0 ? { ...line, method: fields.paymentMethod as PaymentMethod } : line
+      ));
+    } else if (fields.paymentMethod === "other") {
+      toast.warning("وسيلة الدفع المقروءة غير مفعّلة في نقطة البيع؛ اختر وسيلة متاحة يدوياً.");
+    }
+    if (fields.name || fields.phone || fields.identityNumber) {
+      const exactMatches = (customers.data ?? []).filter(item =>
+        fields.name && normalizeSearch(item.name) === normalizeSearch(fields.name)
+      );
+      if (exactMatches.length === 1 && (!fields.phone || exactMatches[0]?.phone === fields.phone)) {
+        setCustomerId(exactMatches[0]!.id);
+        setCustomerSearch("");
+      } else {
+        setCustomerDraft({
+          name: fields.name ?? "",
+          phone: fields.phone ?? "",
+          identityNumber: fields.identityNumber ?? "",
+        });
+        setCustomerDialogOpen(true);
+      }
+    }
+    toast.info("نُقلت الحقول المتعرّف عليها إلى مسودة البيع؛ راجع الجهاز والسعر والدفعات قبل الاعتماد.");
+  };
+
+  const applyTradeInDraft = (draft: AssistantFormDraft) => {
+    const fields = draft.fields;
+    setTradeIn(current => ({
+      ...current,
+      personName: fields.name ?? current.personName,
+      identityNumber: fields.identityNumber ?? current.identityNumber,
+      imei: fields.imei ?? fields.imeiLast4 ?? current.imei,
+      company: fields.company ?? current.company,
+      model: fields.model ?? current.model,
+      color: fields.color ?? current.color,
+      capacity: fields.capacity ?? current.capacity,
+      condition: fields.condition ?? current.condition,
+      cost: fields.amountRiyal !== null ? fields.amountRiyal.toFixed(2) : current.cost,
+      purchasedAt: fields.purchasedAt
+        ? fields.purchasedAt.includes("T")
+          ? fields.purchasedAt
+          : `${fields.purchasedAt}T${current.purchasedAt.split("T")[1] ?? "00:00"}`
+        : current.purchasedAt,
+    }));
+    if (fields.purchasedAt && !fields.purchasedAt.includes("T"))
+      toast.warning("تم التعرف على تاريخ الاستلام فقط؛ بقي الوقت الظاهر في الحقل، راجعه أو عدّله.");
+    else toast.info("نُقلت بيانات الاستبدال إلى مسودة قابلة للتعديل؛ راجع IMEI والهوية والتكلفة.");
+  };
+
+  const saveQuickCustomer = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!customerDraft.name.trim()) {
+      toast.error("أدخل اسم العميل أولاً.");
       return;
     }
-    const deviceQuery = [command.company, command.model].filter(Boolean).join(" ");
-    if (command.imeiLast4) setSearch(command.imeiLast4);
-    else if (deviceQuery) setSearch(deviceQuery);
-    if (command.priceHalala !== null) setVoicePrice(command.priceHalala);
-    if (command.intent === "unclear") toast.info("راجع هل العملية بيع أم شراء قبل المتابعة؛ لم تُنشأ أي عملية.");
+    try {
+      const existing = (customers.data ?? []).filter(item =>
+        normalizeSearch(item.name) === normalizeSearch(customerDraft.name)
+      );
+      const matched = existing.length === 1 &&
+        (!customerDraft.phone || existing[0]?.phone === customerDraft.phone)
+        ? existing[0]
+        : undefined;
+      const customerId = matched?.id ?? (await createCustomer.mutateAsync({
+        name: customerDraft.name.trim(),
+        ...(customerDraft.phone.trim() ? { phone: customerDraft.phone.trim() } : {}),
+        ...(customerDraft.identityNumber.trim() ? { identityNumber: customerDraft.identityNumber.trim() } : {}),
+        kind: "customer",
+      })).customerId;
+      setCustomerId(customerId);
+      setCustomerSearch("");
+      setCustomerDialogOpen(false);
+      setCustomerDraft({ name: "", phone: "", identityNumber: "" });
+      await customers.refetch();
+      toast.success(matched ? "تم اختيار سجل العميل الموجود." : "تم حفظ العميل وإرفاقه بمسودة البيع.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر حفظ سجل العميل");
+    }
   };
 
   const explainInvalidSale = () => {
@@ -485,7 +589,7 @@ export default function PosPage({ ownerId, branch, online, onQueueChange }: { ow
               </>}
           </div>}
           {voicePrice !== null && <div className="pos-voice-suggestion"><CircleDollarSign size={16} /><span>اقتراح المساعد: <b>{formatSar(voicePrice)}</b> — يظهر بجانب الجهاز للمراجعة ولا يُطبق تلقائياً.</span></div>}
-          <div ref={voiceAssistantRef}><VoiceCommandAssistant disabled={!online} onApply={applyVoiceCommand} /></div>
+          <div ref={voiceAssistantRef}><VoiceCommandAssistant formKind="sale" disabled={!online} onApply={applySaleDraft} /></div>
         </section>
 
         <section className="pos-card pos-cart-card" aria-label="الأجهزة في السلة">
@@ -515,6 +619,7 @@ export default function PosPage({ ownerId, branch, online, onQueueChange }: { ow
             <button type="button" className={`button small ${tradeInEnabled ? "pos-expanded-button" : ""}`} onClick={() => { setTradeInEnabled(enabled => !enabled); if (tradeInEnabled) setTradeIn(blankTradeIn()); }} aria-expanded={tradeInEnabled}><Plus size={14} /> {tradeInEnabled ? "إزالة الاستبدال" : "إضافة استبدال"}<ChevronDown size={14} className={tradeInEnabled ? "pos-chevron-open" : ""} /></button>
           </div>
           {tradeInEnabled && <div className="pos-tradein-fields">
+            <div className="pos-field-wide"><VoiceCommandAssistant formKind="purchase" disabled={!online} onApply={applyTradeInDraft} /></div>
             <div className="form-field"><label>اسم العميل / البائع *</label><input value={tradeIn.personName} onChange={event => updateTradeIn("personName", event.target.value)} maxLength={160} required /></div>
             <div className="form-field"><label>رقم الهوية *</label><input dir="ltr" inputMode="numeric" value={tradeIn.identityNumber} onChange={event => updateTradeIn("identityNumber", event.target.value)} maxLength={64} required /></div>
             <div className="form-field pos-field-wide"><label>IMEI للجهاز المستلم (15 رقماً) *</label><input dir="ltr" inputMode="numeric" value={tradeIn.imei} onChange={event => updateTradeIn("imei", event.target.value.replace(/[^0-9٠-٩۰-۹]/g, "").slice(0, 15))} placeholder="15 رقماً" required /><span className="form-hint">يُسجل الجهاز المستلم كشراء مرتبط بهذه الفاتورة بعد المراجعة.</span></div>
@@ -557,7 +662,7 @@ export default function PosPage({ ownerId, branch, online, onQueueChange }: { ow
             {tradeInEnabled && <span className="pos-summary-tradein">خصم الاستبدال <b>− {formatSar(tradeInCredit)}</b></span>}
             <span>عدد أسطر الدفع <b>{payments.length.toLocaleString("ar-SA")}</b></span>
           </div>
-          <div className="form-field pos-customer-picker"><label htmlFor="customer-search">العميل (اختياري)</label>{customerId ? <div className="pos-selected-customer"><Users size={15} /><span>{customers.data?.find(item => item.id === customerId)?.name ?? `عميل #${customerId}`}</span><button type="button" onClick={() => { setCustomerId(undefined); setCustomerSearch(""); }} aria-label="إزالة العميل"><X size={15} /></button></div> : <><input id="customer-search" value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} placeholder="ابحث بالاسم أو رقم الهاتف" autoComplete="off" />{customerMatches.length > 0 && <div className="pos-customer-matches">{customerMatches.map(item => <button type="button" key={item.id} onClick={() => { setCustomerId(item.id); setCustomerSearch(""); }}><span><b>{item.name}</b><small>{item.phone || "بدون رقم هاتف"}</small></span><span>اختيار</span></button>)}</div>}</>}</div>
+          <div className="form-field pos-customer-picker"><label htmlFor="customer-search">العميل (اختياري)</label>{customerId ? <div className="pos-selected-customer"><Users size={15} /><span>{customers.data?.find(item => item.id === customerId)?.name ?? `عميل #${customerId}`}</span><button type="button" onClick={() => { setCustomerId(undefined); setCustomerSearch(""); }} aria-label="إزالة العميل"><X size={15} /></button></div> : <><div className="pos-customer-add-row"><input id="customer-search" value={customerSearch} onChange={event => setCustomerSearch(event.target.value)} placeholder="ابحث بالاسم أو رقم الهاتف" autoComplete="off" /><button type="button" className="text-button" disabled={!online} onClick={() => { setCustomerDraft({ name: customerSearch, phone: "", identityNumber: "" }); setCustomerDialogOpen(true); }}>إضافة سجل</button></div>{customerMatches.length > 0 && <div className="pos-customer-matches">{customerMatches.map(item => <button type="button" key={item.id} onClick={() => { setCustomerId(item.id); setCustomerSearch(""); }}><span><b>{item.name}</b><small>{item.phone || "بدون رقم هاتف"}</small></span><span>اختيار</span></button>)}</div>}</>}</div>
           {belowCost && <div className="pos-notice pos-warning"><AlertTriangle size={17} /><div><strong>سعر أقل من التكلفة</strong><p>يتطلب موافقة مدير مخوّل واتصالاً بالخادم.</p><textarea rows={2} value={belowCostReason} onChange={event => setBelowCostReason(event.target.value)} placeholder="سبب اعتماد السعر" maxLength={500} /></div></div>}
           {!online && <div className="pos-notice pos-warning"><AlertTriangle size={17} /><div><strong>عملية محلية بانتظار المزامنة</strong><p>لن تظهر مركزياً قبل عودة الإنترنت. التسويات الإلكترونية تبقى غير مؤكدة.</p></div></div>}
           <div className="pos-notice pos-neutral"><CircleDollarSign size={17} /><div><strong>التسوية غير مؤكدة · ZATCA غير مهيأة</strong><p>تحقق من جهاز الدفع أو التحويل؛ لا توجد فوترة إلكترونية رسمية مفعّلة حالياً.</p></div></div>
@@ -570,6 +675,7 @@ export default function PosPage({ ownerId, branch, online, onQueueChange }: { ow
     {scanOpen && <ImeiCameraScanner onCapture={value => setSearch(value)} onClose={() => setScanOpen(false)} />}
     {confirmationOpen && <ConfirmSaleDialog branchName={branch.name} lines={saleLines} payments={parsedPayments.map(line => ({ label: paymentLabel(line.method), amount: line.amountHalala ?? 0 }))} subtotal={subtotal} total={total} tradeIn={tradeInEnabled ? { company: tradeIn.company, model: tradeIn.model, imei: tradeInImei, color: tradeIn.color, capacity: tradeIn.capacity, credit: tradeInCredit } : null} online={online} busy={busy} onCancel={() => setConfirmationOpen(false)} onConfirm={() => void completeSale()} />}
     {invoice && <InvoiceDialog invoice={invoice} onClose={() => setInvoice(null)} />}
+    {customerDialogOpen && <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="quick-customer-title"><section className="modal pos-quick-customer-modal"><header className="modal-header"><div><span className="pos-eyebrow">سجل العميل</span><h3 id="quick-customer-title">إضافة العميل إلى مسودة البيع</h3><p>يمكنك كتابة البيانات أو وصفها بالصوت؛ لا يُحفظ السجل إلا بعد الضغط على الزر أدناه.</p></div><button type="button" className="close-btn" onClick={() => setCustomerDialogOpen(false)} aria-label="إغلاق"><X size={18} /></button></header><div className="modal-body"><VoiceCommandAssistant formKind="customer" disabled={!online} onApply={applyCustomerDraft} /><form onSubmit={saveQuickCustomer}><div className="form-grid"><div className="form-field"><label>اسم العميل *</label><input autoFocus value={customerDraft.name} onChange={event => setCustomerDraft(current => ({ ...current, name: event.target.value }))} maxLength={160} required /></div><div className="form-field"><label>رقم الهاتف</label><input dir="ltr" inputMode="tel" autoComplete="off" value={customerDraft.phone} onChange={event => setCustomerDraft(current => ({ ...current, phone: event.target.value }))} maxLength={32} /></div><div className="form-field"><label>رقم الهوية (اختياري)</label><input autoComplete="off" value={customerDraft.identityNumber} onChange={event => setCustomerDraft(current => ({ ...current, identityNumber: event.target.value }))} maxLength={64} /></div></div><div className="notice" style={{ marginTop: 12 }}><AlertTriangle size={15} /><div>راجع الاسم وأرقام العميل؛ رقم الهوية يُشفّر عند حفظ السجل.</div></div><div className="modal-actions"><button className="button primary" type="submit" disabled={!online || createCustomer.isPending || !customerDraft.name.trim()}>{createCustomer.isPending ? "جارٍ الحفظ…" : "حفظ العميل واختياره"}</button><button className="button" type="button" onClick={() => setCustomerDialogOpen(false)}>إلغاء</button></div></form></div></section></div>}
   </main>;
 }
 

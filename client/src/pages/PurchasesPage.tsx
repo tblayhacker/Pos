@@ -1,5 +1,7 @@
 import ImeiCameraScanner from "@/components/ImeiCameraScanner";
-import VoiceCommandAssistant, { type VoiceCommand } from "@/components/VoiceCommandAssistant";
+import VoiceCommandAssistant, {
+  type AssistantFormDraft,
+} from "@/components/VoiceCommandAssistant";
 import { enqueue, readQueue, readSnapshot } from "@/lib/offlineQueue";
 import { formatSar, parseHalala } from "@/lib/money";
 import { queuedOperationHasImei } from "@/lib/imei";
@@ -121,19 +123,52 @@ export default function PurchasesPage({ ownerId, branch, online, onQueueChange }
     if (selectedCustomerName && value !== selectedCustomerName) setSelectedCustomerName(null);
   };
 
-  const applyVoiceCommand = (command: VoiceCommand) => {
-    if (command.intent === "sale") {
-      toast.info("هذا اقتراح لعملية بيع؛ انتقل إلى نقطة البيع بعد مراجعة الاقتراح.");
-      return;
+  const applyPurchaseDraft = (draft: AssistantFormDraft) => {
+    const fields = draft.fields;
+    const purchasePaymentMethods: Record<string, PaymentMethod> = {
+      cash: "cash",
+      card: "card",
+      mada_model: "card",
+      bank_transfer: "bank_transfer",
+      other: "other",
+    };
+    const purchaseMethod = fields.paymentMethod
+      ? purchasePaymentMethods[fields.paymentMethod]
+      : undefined;
+    setForm(current => {
+      const next = { ...current };
+      if (fields.name) next.personName = fields.name;
+      if (fields.identityNumber) next.identityNumber = fields.identityNumber;
+      if (fields.imei) next.imei = cleanImei(fields.imei);
+      if (fields.company) next.company = fields.company;
+      if (fields.model) next.model = fields.model;
+      if (fields.color) next.color = fields.color;
+      if (fields.capacity) next.capacity = fields.capacity;
+      if (fields.condition) next.condition = fields.condition;
+      if (fields.amountRiyal !== null && fields.amountRiyal > 0)
+        next.cost = fields.amountRiyal.toFixed(2);
+      if (purchaseMethod) next.paymentMethod = purchaseMethod;
+      if (fields.purchasedAt) {
+        const time = current.purchasedAt.split("T")[1] ?? "00:00";
+        next.purchasedAt = fields.purchasedAt.includes("T")
+          ? fields.purchasedAt
+          : `${fields.purchasedAt}T${time}`;
+      }
+      return next;
+    });
+    if (fields.name) setSelectedCustomerName(null);
+    if (!fields.imei && fields.imeiLast4) setVoiceSuffix(fields.imeiLast4);
+    else if (fields.imei) setVoiceSuffix("");
+    if (fields.paymentMethod && !purchaseMethod) {
+      toast.warning("وسيلة الدفع المقروءة غير متاحة في نموذج الشراء؛ اختر طريقة معتمدة يدوياً.");
+    } else if (
+      fields.purchasedAt &&
+      !fields.purchasedAt.includes("T")
+    ) {
+      toast.warning("تم التعرف على تاريخ الشراء فقط؛ بقي الوقت الظاهر في الحقل، راجعه أو عدّله.");
+    } else {
+      toast.info("نُقلت الحقول المتعرّف عليها إلى مسودة الشراء؛ راجعها وأكمل الناقص قبل الاعتماد.");
     }
-    setForm(current => ({
-      ...current,
-      company: command.company ?? current.company,
-      model: command.model ?? current.model,
-      cost: command.priceHalala !== null ? (command.priceHalala / 100).toFixed(2) : current.cost,
-    }));
-    if (command.imeiLast4) setVoiceSuffix(command.imeiLast4);
-    toast.info("أُدخلت البيانات المتعرّف عليها كمسودة فقط. راجع الحقول وأدخل رقم IMEI والهوية قبل الاعتماد.");
   };
 
   const buildPayload = (): PurchasePayload | null => {
@@ -251,7 +286,7 @@ export default function PurchasesPage({ ownerId, branch, online, onQueueChange }
       <section className="panel purchase-entry-card">
         <div className="panel-heading"><div><h3><UserRoundPlus size={17} /> تسجيل شراء جهاز</h3><p>الحقول بعلامة النجمة إلزامية، والخادم يبقى المرجع النهائي للتحقق والحفظ.</p></div><span className="tag info">{branch.name}</span></div>
         {success ? <PurchaseSuccessState success={success} onAnother={() => setSuccess(null)} onOpenInventory={() => setLocation("/inventory")} /> : <>
-          <div className="purchase-ai"><VoiceCommandAssistant disabled={!online} onApply={applyVoiceCommand} /><p><AlertTriangle size={14} /> اقتراحات الصوت والذكاء الاصطناعي لا تحفظ أي عملية؛ يلزم مراجعة الحقول ثم تأكيدك الصريح.</p></div>
+          <div className="purchase-ai"><VoiceCommandAssistant formKind="purchase" disabled={!online} onApply={applyPurchaseDraft} /><p><AlertTriangle size={14} /> اقتراحات الصوت والذكاء الاصطناعي لا تحفظ أي عملية؛ يلزم مراجعة الحقول ثم تأكيدك الصريح.</p></div>
           <form onSubmit={openReview} noValidate>
             <FormSection number="١" title="بيانات البائع" description="ابحث بالاسم إن كان مسجلاً، ثم راجع الاسم وأدخل الهوية يدوياً.">
               <Field label="البحث باسم عميل أو مورد مسجل" full>

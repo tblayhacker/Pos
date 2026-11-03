@@ -3,18 +3,24 @@ import { Camera, PackageCheck } from "lucide-react";
 import type { BranchView } from "@/lib/types";
 import { parseHalala, formatSar } from "@/lib/money";
 import { trpc } from "@/lib/trpc";
+import VoiceCommandAssistant, {
+  type AssistantFormDraft,
+} from "@/components/VoiceCommandAssistant";
 import ImeiCameraScanner from "@/components/ImeiCameraScanner";
 import type { MovementKind } from "../../../server/operations/contracts";
 import { OpsDialog, OpsField, OpsFeedback, operationKindLabels } from "./ui";
+import { toast } from "sonner";
 
 export function CreateMovement({
   branches,
   branchId,
+  online,
   onClose,
   onSaved,
 }: {
   branches: BranchView[];
   branchId: number;
+  online: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
@@ -44,6 +50,31 @@ export function CreateMovement({
       .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
       .replace(/\D/g, "")
       .slice(0, 15);
+  const applyMovementDraft = (draft: AssistantFormDraft) => {
+    const fields = draft.fields;
+    let unresolvedDestination = false;
+    setError(null);
+    if (fields.movementKind) setKind(fields.movementKind);
+    if (fields.imei) setImei(cleanImei(fields.imei));
+    else if (fields.imeiLast4) setImei(cleanImei(fields.imeiLast4));
+    if (fields.recipient) setRecipient(fields.recipient);
+    if (fields.reason) setReason(fields.reason);
+    if (fields.amountRiyal !== null && fields.amountRiyal > 0)
+      setAmount(fields.amountRiyal.toFixed(2));
+    if (fields.dueDate) setDueDate(fields.dueDate);
+    if (fields.destinationBranchName) {
+      const matches = (destinations.data ?? []).filter(
+        row => row.name.trim().toLocaleLowerCase("ar-SA") === fields.destinationBranchName?.trim().toLocaleLowerCase("ar-SA")
+      );
+      if (matches.length === 1 && matches[0]!.id !== source)
+        setDestination(String(matches[0]!.id));
+      else unresolvedDestination = true;
+    }
+    setReviewing(false);
+    if (unresolvedDestination)
+      toast.warning("لم يطابق اسم فرع الوجهة فرعاً واحداً؛ اختره يدوياً من القائمة.");
+    else toast.info("نُقلت المعلومات إلى مسودة الحركة؛ راجع IMEI والجهة والغرض قبل التسجيل.");
+  };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -107,6 +138,15 @@ export function CreateMovement({
         >
           <form onSubmit={submit} onChange={() => setReviewing(false)}>
             <OpsFeedback error={error} />
+            {!reviewing && (
+              <div className="full" style={{ marginBottom: 16 }}>
+                <VoiceCommandAssistant
+                  formKind="movement"
+                  disabled={!online}
+                  onApply={applyMovementDraft}
+                />
+              </div>
+            )}
             {reviewing ? (
               <>
                 <dl className="ops-details">

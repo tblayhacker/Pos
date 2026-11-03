@@ -522,6 +522,7 @@ export default function MovementsPage({
         <CreateMovement
           branches={branches}
           branchId={branchId}
+          online={online}
           onClose={() => setCreate(false)}
           onSaved={saved}
         />
