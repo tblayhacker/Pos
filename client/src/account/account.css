@@ -1,0 +1,1508 @@
+/* A.T POS account surfaces. Namespaced to avoid legacy workspace styling. */
+.atpos-auth,
+.atpos-account,
+.atpos-lock,
+.atpos-account-dialog {
+  --atpos-ink: #183548;
+  --atpos-muted: #607583;
+  --atpos-emerald: #047857;
+  --atpos-border: #dfe7eb;
+  color: var(--atpos-ink);
+  font-family: "IBM Plex Sans Arabic", Tahoma, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.8;
+  text-align: start;
+}
+.atpos-auth *,
+.atpos-account *,
+.atpos-lock *,
+.atpos-account-dialog * {
+  box-sizing: border-box;
+}
+.atpos-auth a,
+.atpos-account a,
+.atpos-lock a {
+  text-decoration: none;
+}
+.atpos-auth button,
+.atpos-account button,
+.atpos-lock button,
+.atpos-account-dialog button {
+  font: inherit;
+}
+.atpos-auth :is(a, button, input, select):focus-visible,
+.atpos-account :is(a, button, input, select):focus-visible,
+.atpos-lock :is(a, button, input, select):focus-visible,
+.atpos-account-dialog button:focus-visible {
+  outline: 3px solid #34d399;
+  outline-offset: 4px;
+}
+.atpos-auth :is(button, input, select):disabled,
+.atpos-account :is(button, input, select):disabled,
+.atpos-lock :is(button, input, select):disabled,
+.atpos-account-dialog button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.atpos-auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #fff;
+}
+.atpos-auth-story {
+  background: #102b3f;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 66px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 42px clamp(34px, 6vw, 100px) 28px;
+  position: relative;
+  overflow: hidden;
+}
+.atpos-auth-story::after {
+  content: "";
+  position: absolute;
+  width: 4px;
+  height: 126px;
+  inset-inline-end: 0;
+  top: 42%;
+  background: #34d399;
+  border-radius: 3px 0 0 3px;
+}
+.atpos-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.atpos-auth-brand img {
+  display: block;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: #059669;
+}
+.atpos-auth-brand > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.atpos-auth-brand strong {
+  font:
+    800 25px/1.4 Arial,
+    sans-serif;
+  letter-spacing: 0.035em;
+  color: #fff;
+  text-align: right;
+}
+.atpos-auth-brand span {
+  font-size: 11px;
+  color: #adc2ce;
+}
+.atpos-auth-story-copy {
+  padding-bottom: 10px;
+}
+.atpos-auth-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: #a6ccbd;
+  margin-bottom: 22px;
+}
+.atpos-auth-eyebrow > span {
+  height: 6px;
+  width: 6px;
+  border-radius: 100%;
+  background: #34d399;
+}
+.atpos-auth-story h1 {
+  font-size: clamp(35px, 3.65vw, 57px);
+  line-height: 1.55;
+  letter-spacing: -1.3px;
+  font-weight: 700;
+  margin: 0;
+}
+.atpos-auth-story h1 em {
+  color: #56dfb0;
+  font-style: normal;
+}
+.atpos-auth-story-copy > p {
+  max-width: 425px;
+  margin: 22px 0 0;
+  font-size: 15px;
+  line-height: 2.05;
+  color: #adc2ce;
+}
+.atpos-auth-features {
+  display: grid;
+  gap: 18px;
+  margin-top: 38px;
+}
+.atpos-auth-features > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: #dbe6eb;
+}
+.atpos-auth-features svg {
+  color: #69d4ad;
+  flex: 0 0 auto;
+}
+.atpos-auth-rights {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  color: #9bb3c2;
+  font-size: 10px;
+}
+.atpos-auth-rights b {
+  color: #e0eaf0;
+  font:
+    800 14px/1.6 Arial,
+    sans-serif;
+  letter-spacing: 0.035em;
+}
+.atpos-auth-form-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 46px clamp(25px, 5.4vw, 90px) 24px;
+  min-width: 0;
+}
+.atpos-auth-form-card {
+  width: 100%;
+  max-width: 440px;
+  margin-block: auto;
+}
+.atpos-auth-heading {
+  margin-bottom: 27px;
+}
+.atpos-auth-kicker {
+  display: inline-block;
+  color: var(--atpos-emerald);
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.atpos-auth-heading h2 {
+  margin: 0;
+  color: var(--atpos-ink);
+  font-size: clamp(25px, 2.35vw, 33px);
+  line-height: 1.65;
+  letter-spacing: -0.6px;
+  font-weight: 700;
+}
+.atpos-auth-heading p {
+  color: var(--atpos-muted);
+  font-size: 13px;
+  line-height: 1.95;
+  margin: 10px 0 0;
+}
+.atpos-auth-form {
+  display: grid;
+  gap: 17px;
+  margin: 0;
+}
+.atpos-auth-fieldset {
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+  border: 0;
+}
+.atpos-auth-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.atpos-auth-field > label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #344e5f;
+}
+.atpos-auth-required {
+  color: #758a98;
+  font-weight: 400;
+}
+.atpos-auth-input-wrap {
+  position: relative;
+  min-width: 0;
+}
+.atpos-auth-field input,
+.atpos-auth-field select {
+  border: 1px solid var(--atpos-border);
+  border-radius: 9px;
+  min-height: 49px;
+  padding: 11px 13px;
+  background: #fff;
+  color: #233f50;
+  font-size: 14px;
+  font-family: inherit;
+  width: 100%;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+  box-shadow: 0 1px 2px #102b3f03;
+}
+.atpos-auth-field input::placeholder {
+  color: #8a9ba6;
+}
+.atpos-auth-field input[dir="ltr"] {
+  text-align: left;
+}
+.atpos-auth-field input.atpos-auth-secret-input {
+  padding-right: 48px;
+}
+.atpos-auth-field input:focus,
+.atpos-auth-field select:focus {
+  outline: 0;
+  border-color: #059669;
+  box-shadow: 0 0 0 3px #05966916;
+}
+.atpos-auth-reveal {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  height: 39px;
+  width: 39px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  color: #6c8290;
+  border: 0;
+  border-radius: 6px;
+}
+.atpos-auth-reveal:hover {
+  color: #047857;
+  background: #eff9f4;
+}
+.atpos-auth-hint {
+  font-size: 11px;
+  line-height: 1.8;
+  color: var(--atpos-muted);
+  font-weight: 400;
+  display: block;
+}
+.atpos-auth-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 18px;
+  min-height: 48px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s;
+  cursor: pointer;
+}
+.atpos-auth-button svg {
+  flex-shrink: 0;
+}
+.atpos-auth-button--primary {
+  background: #047857;
+  border-color: #047857;
+  color: #fff;
+  box-shadow: 0 3px 8px #04785710;
+}
+.atpos-auth-button--primary:hover:not(:disabled) {
+  background: #065f46;
+  border-color: #065f46;
+  box-shadow: 0 4px 12px #04785720;
+}
+.atpos-auth-button--secondary {
+  background: #fff;
+  color: #365262;
+  border-color: var(--atpos-border);
+}
+.atpos-auth-button--secondary:hover:not(:disabled) {
+  background: #f5fbf8;
+  border-color: #91c9b4;
+  color: #047857;
+}
+.atpos-auth-button--danger {
+  background: #a82c32;
+  color: #fff;
+  border-color: #a82c32;
+}
+.atpos-auth-button--danger:hover:not(:disabled) {
+  background: #88232a;
+}
+.atpos-auth-button--quiet-danger {
+  background: #fff;
+  color: #a02f37;
+  border-color: #ecdadd;
+}
+.atpos-auth-button--quiet-danger:hover:not(:disabled) {
+  background: #fff4f4;
+  border-color: #d69da2;
+}
+.atpos-auth-link-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: -2px;
+  margin-bottom: 2px;
+}
+.atpos-auth-link-row a,
+.atpos-auth-inline-link,
+.atpos-auth-owner-link,
+.atpos-auth-back,
+.atpos-auth-text-button {
+  font-size: 11px;
+  color: #047857;
+}
+.atpos-auth-link-row a:hover,
+.atpos-auth-inline-link:hover,
+.atpos-auth-owner-link:hover,
+.atpos-auth-back:hover,
+.atpos-auth-text-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.atpos-auth-divider {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  color: #82939e;
+  font-size: 10px;
+  margin: 26px 0 20px;
+}
+.atpos-auth-divider::before,
+.atpos-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #e4eaee;
+}
+.atpos-auth-caption {
+  color: var(--atpos-muted);
+  font-size: 10px;
+  line-height: 1.9;
+  margin: 12px 0 0;
+}
+.atpos-auth-form-card > .atpos-auth-caption {
+  text-align: center;
+}
+.atpos-auth-owner-link {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 0 0;
+  margin-top: 13px;
+}
+.atpos-auth-pane-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #687e8c;
+  margin-top: 38px;
+  padding-top: 20px;
+  font-size: 10px;
+}
+.atpos-auth-pane-foot svg {
+  color: #047857;
+}
+.atpos-auth-notice {
+  border: 1px solid #d8e8e0;
+  background: #f2faf6;
+  color: #3f6557;
+  font-size: 11px;
+  line-height: 1.9;
+  padding: 13px 14px;
+  border-radius: 9px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.atpos-auth-form > .atpos-auth-notice {
+  margin: 0;
+}
+.atpos-auth-notice > svg {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+.atpos-auth-notice > div {
+  min-width: 0;
+}
+.atpos-auth-notice strong {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.atpos-auth-notice strong svg {
+  display: inline;
+  vertical-align: middle;
+  margin-left: 4px;
+}
+.atpos-auth-notice span {
+  display: block;
+}
+.atpos-auth-notice--warning {
+  background: #fffbf1;
+  border-color: #f0e0bc;
+  color: #805c27;
+}
+.atpos-auth-notice--error {
+  background: #fff5f4;
+  border-color: #efd3d1;
+  color: #a03536;
+}
+.atpos-auth-notice--success {
+  background: #effaf4;
+  border-color: #c8e7d6;
+  color: #146844;
+}
+.atpos-auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 24px;
+  color: #607985;
+}
+.atpos-auth-text-button {
+  background: none;
+  border: none;
+  padding: 12px 0;
+  min-height: 40px;
+  font-weight: 500;
+}
+.atpos-auth-inline-link {
+  display: inline-block;
+  padding-block: 12px;
+}
+.atpos-auth-challenge {
+  border-top: 1px solid #e3eaee;
+  margin-top: 23px;
+  padding-top: 21px;
+}
+.atpos-auth-challenge h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.atpos-auth-recovered {
+  display: block;
+  padding: 10px 0 0;
+  font: 700 19px/1.6 monospace;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.atpos-auth-owner-identity {
+  padding: 14px 16px;
+  background: #f6f9fa;
+  border: 1px solid #e3eaee;
+  border-radius: 10px;
+  margin: 0 0 23px;
+  display: grid;
+  gap: 12px;
+}
+.atpos-auth-owner-identity > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.atpos-auth-owner-identity dt {
+  color: #687f8c;
+  font-size: 11px;
+}
+.atpos-auth-owner-identity dd {
+  margin: 0;
+  font-size: 12px;
+  color: #2b4d5d;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.atpos-auth-success-mark {
+  display: grid;
+  place-items: center;
+  width: 61px;
+  height: 61px;
+  background: #e8f9ef;
+  color: #047857;
+  border-radius: 18px;
+  margin-bottom: 24px;
+}
+.atpos-auth-spinner {
+  animation: atpos-account-spin 1s linear infinite;
+}
+@keyframes atpos-account-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.atpos-auth-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Profile: a quiet identity rail alongside the security controls. */
+.atpos-account {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-block: 24px;
+}
+.atpos-account-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 22px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.atpos-account-heading h2 {
+  margin: 0;
+  font-size: 27px;
+  line-height: 1.6;
+  letter-spacing: -0.6px;
+  font-weight: 700;
+}
+.atpos-account-heading p {
+  margin: 7px 0 0;
+  font-size: 12px;
+  color: var(--atpos-muted);
+  line-height: 1.9;
+}
+.atpos-account-heading .atpos-auth-kicker {
+  margin-bottom: 4px;
+}
+.atpos-account-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  border: 1px solid #dae5eb;
+  border-radius: 6px;
+  background: #f5f8fa;
+  color: #546d7d;
+  white-space: nowrap;
+}
+.atpos-account-badge--pending {
+  color: #865e22;
+  background: #fffbef;
+  border-color: #f2e4bf;
+}
+.atpos-account-badge--active {
+  color: #146844;
+  background: #edfaf3;
+  border-color: #cfe8da;
+}
+.atpos-account-badge--suspended {
+  color: #a03536;
+  background: #fff2f1;
+  border-color: #efd3d1;
+}
+.atpos-account-grid {
+  display: grid;
+  grid-template-columns: 305px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  margin-top: 23px;
+}
+.atpos-account-card {
+  border: 1px solid var(--atpos-border);
+  border-radius: 13px;
+  background: #fff;
+  padding: 24px;
+  box-shadow: 0 4px 18px #142b3f04;
+  min-width: 0;
+}
+.atpos-account-section-heading {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 25px;
+}
+.atpos-account-section-heading h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.atpos-account-section-heading p {
+  margin: 3px 0 0;
+  color: var(--atpos-muted);
+  font-size: 11px;
+  line-height: 1.9;
+}
+.atpos-account-icon {
+  display: inline-grid;
+  place-items: center;
+  background: #ecf8f1;
+  color: #047857;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 11px;
+}
+.atpos-account-avatar {
+  width: 64px;
+  height: 64px;
+  border: 1px solid #d0e9dc;
+  border-radius: 19px;
+  background: #edf9f2;
+  color: #047857;
+  font-size: 29px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  margin-top: 7px;
+}
+.atpos-account-identity h4 {
+  margin: 16px 0 1px;
+  font-size: 19px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.atpos-account-username {
+  font: 12px/1.7 monospace;
+  color: #718692;
+  display: inline-block;
+  overflow-wrap: anywhere;
+}
+.atpos-account-details {
+  margin: 25px 0 0;
+}
+.atpos-account-details > div {
+  border-top: 1px solid #eaf0f2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+}
+.atpos-account-details dt {
+  color: var(--atpos-muted);
+  font-size: 11px;
+}
+.atpos-account-details dd {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.atpos-account-details dd[dir="ltr"] {
+  text-align: right;
+}
+.atpos-account-text-success {
+  color: #047857;
+}
+.atpos-account-identity > .atpos-auth-button {
+  margin-top: 18px;
+}
+.atpos-account-security {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.atpos-account-form-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+}
+.atpos-account-security .atpos-auth-form > .atpos-auth-button {
+  justify-self: start;
+  width: auto;
+  min-width: 170px;
+}
+.atpos-account-security .atpos-account-card > .atpos-auth-button {
+  width: auto;
+}
+.atpos-account-verified {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  color: #047857;
+  font-size: 12px;
+  background: #f3faf6;
+  padding: 13px 15px;
+  border-radius: 8px;
+}
+.atpos-account-verified b {
+  font-size: 11px;
+  font-weight: 500;
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+}
+.atpos-account-policy {
+  margin-top: 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #607583;
+  font-size: 10px;
+  line-height: 1.9;
+}
+.atpos-account-policy svg {
+  color: #047857;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* Locked state lives outside the domain application. */
+.atpos-lock {
+  background: #102b3f;
+  color: #fff;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 28px clamp(20px, 5vw, 80px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 34px;
+}
+.atpos-lock-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 20px;
+}
+.atpos-lock-top > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #b7ccda;
+  font-size: 11px;
+}
+.atpos-lock-card {
+  color: var(--atpos-ink);
+  background: white;
+  width: min(100%, 440px);
+  padding: 31px 34px 26px;
+  border: 1px solid #e2eaee;
+  border-radius: 17px;
+  margin-block: auto;
+  box-shadow: 0 20px 60px #05152140;
+}
+.atpos-lock-symbol {
+  background: #ecf9f2;
+  color: #047857;
+  width: 66px;
+  height: 66px;
+  border-radius: 19px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 20px;
+}
+.atpos-lock-card h1 {
+  margin: 0;
+  font-size: 27px;
+  line-height: 1.6;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.atpos-lock-card > p:not(.atpos-auth-caption) {
+  margin: 8px 0 0;
+  color: #687e8c;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.atpos-lock-user {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: #f2f6f8;
+  color: #476575;
+  font: 11px/1.8 monospace;
+}
+.atpos-lock-card > .atpos-auth-form {
+  margin-top: 23px;
+}
+.atpos-lock-pin input {
+  font: 600 24px/1.6 monospace;
+  letter-spacing: 0.5em;
+  min-height: 57px;
+  text-align: center !important;
+}
+.atpos-lock-pin .atpos-auth-reveal {
+  top: 9px;
+}
+.atpos-lock-logout {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #e3eaee;
+  color: #627b89;
+  background: none;
+  font-size: 11px !important;
+  margin-top: 13px;
+  padding: 18px 0 0;
+  min-height: 43px;
+}
+.atpos-lock-card > .atpos-auth-text-button {
+  display: block;
+  margin-inline: auto;
+}
+.atpos-lock > .atpos-auth-rights {
+  justify-content: center;
+}
+
+/* Team approvals: responsive account rows, not a cramped table. */
+.atpos-team-refresh {
+  width: auto;
+  min-height: 42px;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+.atpos-team-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 23px;
+}
+.atpos-team-stats > div {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--atpos-border);
+  background: white;
+  border-radius: 11px;
+  padding: 17px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.atpos-team-stats span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: #607583;
+}
+.atpos-team-stats svg {
+  color: #047857;
+}
+.atpos-team-stats strong {
+  font:
+    700 30px/1.4 "IBM Plex Sans Arabic",
+    Tahoma,
+    sans-serif;
+  color: #213e50;
+}
+.atpos-team-stats strong.atpos-team-role-stat {
+  font-size: 19px;
+  padding-block: 5px;
+}
+.atpos-team-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin: 25px 0 20px;
+}
+.atpos-team-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  background: #eef3f5;
+  border-radius: 9px;
+  border: 1px solid #e2e8ec;
+}
+.atpos-team-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 11px;
+  background: transparent;
+  color: #607583;
+}
+.atpos-team-tabs button[aria-pressed="true"] {
+  color: #047857;
+  background: white;
+  border-color: #e1e8e9;
+  box-shadow: 0 1px 3px #102b3f06;
+  font-weight: 600;
+}
+.atpos-team-tabs span {
+  font-size: 9px;
+  min-width: 19px;
+  min-height: 19px;
+  display: grid;
+  place-items: center;
+  background: #e9f6ee;
+  border-radius: 4px;
+}
+.atpos-team-search {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 43px;
+  padding: 0 12px;
+  border: 1px solid var(--atpos-border);
+  background: white;
+  border-radius: 9px;
+  color: #7a909e;
+  width: min(340px, 45%);
+}
+.atpos-team-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 41px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: #2e4e60;
+  font-size: 12px;
+}
+.atpos-team-search:focus-within {
+  border-color: #059669;
+  box-shadow: 0 0 0 3px #05966916;
+}
+.atpos-team-list {
+  display: grid;
+  gap: 15px;
+}
+.atpos-team-row {
+  padding: 21px 24px;
+  background: white;
+  border: 1px solid var(--atpos-border);
+  border-radius: 12px;
+}
+.atpos-team-person {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.atpos-team-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  height: 44px;
+  width: 44px;
+  border-radius: 12px;
+  color: #377563;
+  background: #eff7f2;
+}
+.atpos-team-person > div {
+  min-width: 0;
+  flex: 1;
+}
+.atpos-team-person h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.atpos-team-person h3 small {
+  font-size: 9px;
+  color: #047857;
+  background: #edf8f1;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-weight: 500;
+}
+.atpos-team-username {
+  display: inline-block;
+  font: 11px/1.6 monospace;
+  color: #5a7686;
+  overflow-wrap: anywhere;
+}
+.atpos-team-email {
+  display: inline-block;
+  font-size: 10px;
+  color: #718793;
+  margin-inline-start: 13px;
+  overflow-wrap: anywhere;
+}
+.atpos-team-current {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  color: #6d8391;
+  margin: 14px 0 0;
+  padding-inline-start: 56px;
+}
+.atpos-team-current span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.atpos-team-assignment {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.8fr) minmax(140px, 1fr) auto;
+  gap: 15px;
+  border-top: 1px solid #eaf0f2;
+  padding-top: 17px;
+  margin-top: 17px;
+  align-items: end;
+}
+.atpos-team-assignment .atpos-auth-field select {
+  min-height: 43px;
+  font-size: 12px;
+}
+.atpos-team-assignment > .atpos-auth-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.atpos-team-row-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.atpos-team-row-actions .atpos-auth-button {
+  width: auto;
+  min-height: 43px;
+  font-size: 11px !important;
+  padding: 8px 12px;
+}
+.atpos-team-protected {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #718692;
+  background: #f7f9fa;
+  font-size: 10px;
+  margin: 16px 0 0;
+  border-radius: 7px;
+  padding: 9px 12px;
+}
+.atpos-team-empty {
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  border: 1px solid var(--atpos-border);
+  border-radius: 12px;
+  gap: 13px;
+  padding: 30px;
+  text-align: center;
+  color: #657f8c;
+}
+.atpos-team-empty h3 {
+  color: #294a5c;
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+.atpos-team-empty p {
+  color: #6b8390;
+  font-size: 11px;
+  margin: 0;
+}
+.atpos-account-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  background: #061c2b8c;
+  backdrop-filter: blur(3px);
+}
+.atpos-account-dialog {
+  position: fixed;
+  z-index: 181;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(470px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  border-radius: 16px;
+  padding: 27px;
+  background: white;
+  border: 1px solid #e0e8ed;
+  box-shadow: 0 24px 70px #061c2b30;
+}
+.atpos-account-dialog > h2 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 17px 0 10px;
+}
+.atpos-account-dialog > p {
+  font-size: 12px;
+  color: #5d7584;
+  line-height: 2;
+  margin: 0;
+}
+.atpos-account-dialog-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 26px;
+}
+.atpos-account-dialog-actions .atpos-auth-button {
+  flex: 1;
+}
+
+@media (min-width: 1550px) {
+  .atpos-auth-story {
+    padding-inline: 7.2vw;
+  }
+  .atpos-auth-form-card {
+    max-width: 455px;
+  }
+}
+@media (max-width: 1080px) {
+  .atpos-auth-story {
+    padding-inline: 40px;
+  }
+  .atpos-auth-form-pane {
+    padding-inline: 35px;
+  }
+  .atpos-auth-story h1 {
+    font-size: 38px;
+  }
+  .atpos-account-grid {
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: 18px;
+  }
+  .atpos-account-card {
+    padding: 20px;
+  }
+  .atpos-account-form-columns {
+    grid-template-columns: 1fr;
+  }
+  .atpos-team-assignment {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .atpos-team-row-actions {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 760px) {
+  .atpos-auth {
+    display: flex;
+    flex-direction: column;
+  }
+  .atpos-auth-story {
+    min-height: 0;
+    padding: 25px 27px 27px;
+    gap: 28px;
+  }
+  .atpos-auth-story::after {
+    display: none;
+  }
+  .atpos-auth-brand img {
+    height: 42px;
+    width: 42px;
+    border-radius: 11px;
+  }
+  .atpos-auth-brand strong {
+    font-size: 23px;
+  }
+  .atpos-auth-brand span {
+    font-size: 10px;
+  }
+  .atpos-auth-story-copy {
+    display: none;
+    padding-bottom: 0;
+  }
+  .atpos-auth-eyebrow {
+    font-size: 10px;
+    margin-bottom: 10px;
+  }
+  .atpos-auth-story h1 {
+    font-size: 34px;
+    line-height: 1.5;
+    letter-spacing: -0.8px;
+  }
+  .atpos-auth-story-copy > p {
+    font-size: 12px;
+    line-height: 1.9;
+    margin-top: 12px;
+    max-width: 460px;
+  }
+  .atpos-auth-features {
+    display: none;
+  }
+  .atpos-auth-story .atpos-auth-rights {
+    font-size: 9px;
+  }
+  .atpos-auth-rights b {
+    font-size: 12px;
+  }
+  .atpos-auth-form-pane {
+    padding: 32px 27px 24px;
+    align-items: center;
+  }
+  .atpos-auth-form-card {
+    margin: 0;
+    max-width: 480px;
+  }
+  .atpos-auth-heading {
+    margin-bottom: 23px;
+  }
+  .atpos-auth-heading h2 {
+    font-size: 27px;
+  }
+  .atpos-auth-field input,
+  .atpos-auth-field select {
+    font-size: 16px;
+    min-height: 49px;
+  }
+  .atpos-auth-pane-foot {
+    margin-top: 26px;
+    padding-top: 10px;
+  }
+  .atpos-account {
+    padding-block: 18px;
+  }
+  .atpos-account-heading {
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .atpos-account-heading h2 {
+    font-size: 23px;
+  }
+  .atpos-account-heading p {
+    font-size: 11px;
+  }
+  .atpos-account-grid {
+    grid-template-columns: 1fr;
+  }
+  .atpos-account-identity {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    column-gap: 15px;
+    align-items: start;
+  }
+  .atpos-account-identity > .atpos-account-section-heading {
+    grid-column: 1 / -1;
+  }
+  .atpos-account-avatar {
+    grid-row: 2 / span 2;
+    margin: 0;
+  }
+  .atpos-account-identity h4 {
+    margin: 3px 0 0;
+  }
+  .atpos-account-username {
+    grid-column: 2;
+  }
+  .atpos-account-details,
+  .atpos-account-identity > .atpos-auth-caption,
+  .atpos-account-identity > .atpos-auth-button {
+    grid-column: 1 / -1;
+  }
+  .atpos-account-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 15px;
+    margin-top: 20px;
+  }
+  .atpos-account-details > div:nth-child(2) {
+    grid-column: 1 / -1;
+  }
+  .atpos-account-details > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .atpos-account-identity > .atpos-auth-button {
+    width: auto;
+    justify-self: start;
+  }
+  .atpos-lock {
+    padding: 22px 20px;
+    gap: 28px;
+  }
+  .atpos-lock-top > span {
+    display: none;
+  }
+  .atpos-lock-card {
+    padding: 27px 24px 24px;
+  }
+  .atpos-lock-card h1 {
+    font-size: 25px;
+  }
+  .atpos-team-stats {
+    gap: 9px;
+  }
+  .atpos-team-stats > div {
+    padding: 13px 12px;
+  }
+  .atpos-team-stats span {
+    font-size: 9px;
+    gap: 5px;
+  }
+  .atpos-team-stats span svg {
+    width: 14px;
+  }
+  .atpos-team-stats strong {
+    font-size: 24px;
+  }
+  .atpos-team-stats strong.atpos-team-role-stat {
+    font-size: 14px;
+    padding-block: 7px;
+  }
+  .atpos-team-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .atpos-team-search {
+    width: 100%;
+  }
+  .atpos-team-tabs {
+    align-self: flex-start;
+  }
+  .atpos-team-row {
+    padding: 18px;
+  }
+  .atpos-team-current {
+    padding-inline-start: 0;
+  }
+  .atpos-team-email {
+    display: block;
+    margin-inline-start: 0;
+  }
+  .atpos-team-assignment .atpos-auth-field select {
+    font-size: 16px;
+    min-height: 46px;
+  }
+  .atpos-team-row-actions {
+    flex-wrap: wrap;
+  }
+  .atpos-team-row-actions .atpos-auth-button {
+    flex: 1;
+    min-height: 45px;
+  }
+}
+@media (max-width: 440px) {
+  .atpos-auth-story {
+    padding: 23px 22px;
+    gap: 23px;
+  }
+  .atpos-auth-story h1 {
+    font-size: 31px;
+  }
+  .atpos-auth-story-copy > p {
+    font-size: 11px;
+  }
+  .atpos-auth-story .atpos-auth-rights {
+    gap: 10px;
+  }
+  .atpos-auth-form-pane {
+    padding-inline: 22px;
+  }
+  .atpos-auth-heading h2 {
+    font-size: 25px;
+  }
+  .atpos-auth-link-row {
+    gap: 8px;
+  }
+  .atpos-auth-link-row a {
+    font-size: 10px;
+  }
+  .atpos-auth-notice {
+    padding: 12px;
+    font-size: 10px;
+  }
+  .atpos-account-heading {
+    flex-wrap: wrap;
+  }
+  .atpos-account-card {
+    padding: 18px;
+  }
+  .atpos-account-security .atpos-auth-form > .atpos-auth-button {
+    width: 100%;
+  }
+  .atpos-team-stats > div {
+    padding: 12px 9px;
+  }
+  .atpos-team-stats span {
+    align-items: flex-start;
+    font-size: 9px;
+    line-height: 1.7;
+  }
+  .atpos-team-stats span svg {
+    display: none;
+  }
+  .atpos-team-stats strong.atpos-team-role-stat {
+    font-size: 12px;
+  }
+  .atpos-team-person {
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .atpos-team-person > .atpos-account-badge {
+    margin-inline-start: 53px;
+  }
+  .atpos-team-assignment {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+  .atpos-account-dialog {
+    padding: 23px;
+  }
+  .atpos-account-dialog-actions {
+    flex-direction: column-reverse;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atpos-auth *,
+  .atpos-account *,
+  .atpos-lock *,
+  .atpos-account-dialog * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media print {
+  .atpos-auth,
+  .atpos-lock,
+  .atpos-account {
+    display: none !important;
+  }
+}
+
+.atpos-lock-network-note {
+  position: fixed;
+  z-index: 190;
+  inset-inline: max(16px, calc((100vw - 540px) / 2));
+  bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid #e7cf9f;
+  border-radius: 9px;
+  background: #fffbef;
+  color: #805c27;
+  box-shadow: 0 5px 24px #061c2b20;
+  font-size: 11px;
+  line-height: 1.8;
+  direction: rtl;
+}

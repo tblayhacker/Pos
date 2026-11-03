@@ -1,8 +1,12 @@
 import { COOKIE_NAME } from "@shared/const";
+import { logoutSession } from "./account/service";
+import { readLocalSession, clearSessionCookie } from "./account/sessions";
+import { assertExpectedPrincipal, assertSafeMutation } from "./account/security";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import {
   adminProcedure,
+  ownerProcedure,
   protectedProcedure,
   publicProcedure,
   router,
@@ -15,6 +19,7 @@ import { z } from "zod";
 import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import { getDb } from "./db";
 import { getDashboardSummary } from "./dashboard";
+import { hashOperationInput, verifyOperationReplay } from "./idempotency";
 import {
   MYSQL_INT_MAX,
   escapeLikeTerm,
@@ -29,6 +34,7 @@ import {
   branches,
   customers,
   inventoryDevices,
+  operationReceipts,
   payments,
   purchases,
   saleItems,
@@ -430,7 +436,14 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
-    logout: publicProcedure.mutation(({ ctx }) => {
+    logout: publicProcedure.mutation(async ({ ctx }) => {
+      if (ctx.localAuth) {
+        assertSafeMutation(ctx.req);
+        const local = await readLocalSession(ctx.req);
+        if (local) assertExpectedPrincipal(ctx.req, local.user.id);
+        await logoutSession(local);
+      }
+      clearSessionCookie(ctx.res);
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
@@ -591,30 +604,11 @@ export const appRouter = router({
           active: z.boolean(),
         })
       )
-      .mutation(async ({ input }) => {
-        const db = await dbOrFail();
-        const [u] = await db
-          .select({ id: users.id })
-          .from(users)
-          .where(eq(users.id, input.userId))
-          .limit(1);
-        const [b] = await db
-          .select({ id: branches.id })
-          .from(branches)
-          .where(eq(branches.id, input.branchId))
-          .limit(1);
-        if (!u || !b)
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "User or branch not found",
-          });
-        await db
-          .insert(branchUsers)
-          .values({ ...input, active: input.active ? 1 : 0 })
-          .onDuplicateKeyUpdate({
-            set: { role: input.role, active: input.active ? 1 : 0 },
-          });
-        return { success: true };
+      .mutation(async () => {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "تعيين الحسابات يتم من شاشة الموافقة الجديدة لضمان حالة الحساب وصلاحيات المالك والمدير.",
+        });
       }),
   }),
   customers: router({
@@ -799,14 +793,44 @@ export const appRouter = router({
             code: "BAD_REQUEST",
             message: "Trade-in IMEI cannot also be sold in this transaction.",
           });
+        const requestHash = hashOperationInput("sale", input);
         try {
           return await db.transaction(async tx => {
-            const existing = await tx
-              .select()
+            const [existing] = await tx
+              .select({
+                id: sales.id,
+                transactionId: sales.transactionId,
+                branchId: sales.branchId,
+                createdBy: sales.createdBy,
+              })
               .from(sales)
               .where(eq(sales.transactionId, input.transactionId))
               .limit(1);
-            if (existing.length) return { sale: existing[0], duplicate: true };
+            const [receipt] = await tx
+              .select()
+              .from(operationReceipts)
+              .where(and(
+                eq(operationReceipts.kind, "sale"),
+                eq(operationReceipts.transactionId, input.transactionId)
+              ))
+              .limit(1);
+            if (existing)
+              await requireBranch(ctx.user.id, ctx.user.role, existing.branchId);
+            if (existing || receipt)
+              return {
+                saleId: verifyOperationReplay({
+                  kind: "sale",
+                  transactionId: input.transactionId,
+                  requestHash,
+                  actorId: ctx.user.id,
+                  branchId: input.branchId,
+                  existing,
+                  receipt,
+                }),
+                transactionId: input.transactionId,
+                duplicate: true,
+              };
+            // Replay is verified before checking inventory, which may now be sold.
             const devices = await tx
               .select()
               .from(inventoryDevices)
@@ -978,6 +1002,14 @@ export const appRouter = router({
                 }),
               });
             }
+            await tx.insert(operationReceipts).values({
+              kind: "sale",
+              transactionId: input.transactionId,
+              requestHash,
+              actorId: ctx.user.id,
+              branchId: input.branchId,
+              resultId: sale.id,
+            });
             return {
               saleId: sale.id,
               transactionId: input.transactionId,
@@ -989,7 +1021,7 @@ export const appRouter = router({
           throw new TRPCError({
             code: "CONFLICT",
             message:
-              "Sale could not be committed; verify IMEI availability and transaction id.",
+              "تعذر اعتماد البيع أو استُخدم معرّفه في عملية متزامنة. احتفظ بالعملية المحلية وأعد المحاولة بنفس المعرّف، أو اطلب من المدير مراجعة توفر IMEI والمعاملة الأصلية.",
           });
         }
       }),
@@ -1057,17 +1089,41 @@ export const appRouter = router({
       .mutation(async ({ ctx, input }) => {
         await requireBranch(ctx.user.id, ctx.user.role, input.branchId);
         const db = await dbOrFail();
+        const requestHash = hashOperationInput("purchase", input);
         try {
           return await db.transaction(async tx => {
-            const prev = await tx
-              .select()
+            const [existing] = await tx
+              .select({
+                id: purchases.id,
+                transactionId: purchases.transactionId,
+                branchId: purchases.branchId,
+                createdBy: purchases.createdBy,
+              })
               .from(purchases)
               .where(eq(purchases.transactionId, input.transactionId))
               .limit(1);
-            if (prev.length)
+            const [receipt] = await tx
+              .select()
+              .from(operationReceipts)
+              .where(and(
+                eq(operationReceipts.kind, "purchase"),
+                eq(operationReceipts.transactionId, input.transactionId)
+              ))
+              .limit(1);
+            if (existing)
+              await requireBranch(ctx.user.id, ctx.user.role, existing.branchId);
+            if (existing || receipt)
               return {
-                purchaseId: prev[0].id,
-                transactionId: prev[0].transactionId,
+                purchaseId: verifyOperationReplay({
+                  kind: "purchase",
+                  transactionId: input.transactionId,
+                  requestHash,
+                  actorId: ctx.user.id,
+                  branchId: input.branchId,
+                  existing,
+                  receipt,
+                }),
+                transactionId: input.transactionId,
                 duplicate: true,
               };
             const [device] = await tx
@@ -1109,6 +1165,14 @@ export const appRouter = router({
               action: "created",
               actorId: ctx.user.id,
             });
+            await tx.insert(operationReceipts).values({
+              kind: "purchase",
+              transactionId: input.transactionId,
+              requestHash,
+              actorId: ctx.user.id,
+              branchId: input.branchId,
+              resultId: purchase.id,
+            });
             return {
               purchaseId: purchase.id,
               transactionId: input.transactionId,
@@ -1120,7 +1184,7 @@ export const appRouter = router({
           throw new TRPCError({
             code: "CONFLICT",
             message:
-              "Purchase could not be committed; verify transaction id and unique IMEI.",
+              "تعذر اعتماد الشراء أو استُخدم معرّفه في عملية متزامنة. احتفظ بالعملية المحلية وأعد المحاولة بنفس المعرّف، أو اطلب من المدير مراجعة المعاملة الأصلية وتفرّد IMEI.",
           });
         }
       }),
@@ -1368,7 +1432,7 @@ export const appRouter = router({
       }),
   }),
   backup: router({
-    export: adminProcedure.query(async () => {
+    export: ownerProcedure.query(async () => {
       const db = await dbOrFail();
       const [bs, bu, dev, cu, sa, si, pa, pu, ret, au, sc] = await Promise.all([
         db.select().from(branches),
@@ -1401,7 +1465,7 @@ export const appRouter = router({
         },
       };
     }),
-    restore: adminProcedure
+    restore: ownerProcedure
       .input(
         z
           .object({
@@ -1433,6 +1497,9 @@ export const appRouter = router({
         validateBackupRelations(d, new Set(existingUsers.map(u => u.id)));
         try {
           await db.transaction(async tx => {
+            // Version-1 backups have no fingerprints. Never reuse stale receipts
+            // after replacing domain rows; restored operations must fail closed.
+            await tx.delete(operationReceipts);
             await tx.delete(returns);
             await tx.delete(payments);
             await tx.delete(saleItems);

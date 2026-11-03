@@ -1,10 +1,10 @@
-const CACHE_NAME = "branchpos-shell-v2";
+const CACHE_NAME = "atpos-shell-v3";
 const PUBLIC_FILES = new Set(["/", "/m-mark.svg", "/icon-192.svg", "/manifest.webmanifest"]);
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll([...PUBLIC_FILES])).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("branchpos-shell-") && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => (key.startsWith("branchpos-shell-") || key.startsWith("atpos-shell-")) && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", event => {
   const request = event.request;

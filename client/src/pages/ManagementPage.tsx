@@ -1,4 +1,3 @@
-import { startLogin } from "@/const";
 import type { BranchView } from "@/lib/types";
 import { formatSar } from "@/lib/money";
 import { trpc } from "@/lib/trpc";
@@ -10,7 +9,6 @@ export default function ManagementPage({ section, branch, branches, online, isAd
   if (section === "customers") return <CustomersPage online={online} />;
   if (section === "returns") return <ReturnsPage branch={branch} online={online} />;
   if (section === "branches") return <BranchesPage branches={branches} isAdmin={isAdmin} onBranchesChanged={onBranchesChanged} />;
-  if (section === "team") return <TeamPage branches={branches} isAdmin={isAdmin} online={online} />;
   if (section === "backups") return <BackupsPage isAdmin={isAdmin} online={online} />;
   return <SettingsPage isAdmin={isAdmin} online={online} />;
 }
@@ -83,22 +81,6 @@ function BranchesPage({ branches, isAdmin, onBranchesChanged }: { branches: Bran
   return <div><div className="page-heading"><div><h2>الفروع</h2><p>تهيئة ثلاثة فروع كحد أعلى. أدخل أسماء الفروع الحقيقية؛ لا تُنشأ بيانات تجريبية.</p></div><span className="tag info">{branches.length} / 3 فروع</span></div><div className="management-two-col"><section className="panel"><div className="panel-heading"><div><h3>إضافة فرع</h3><p>الكود يُستخدم كمعرّف داخلي ثابت.</p></div></div>{branches.length >= 3 ? <div className="notice"><BadgeCheck size={16} /><div>تم إعداد الحد الأعلى من الفروع. لإعادة الهيكلة يلزم مسار إدارة مخصص يحافظ على سجل العمليات.</div></div> : <form onSubmit={submit}><div className="form-grid"><Field label="اسم الفرع" required full><input value={name} onChange={event => setName(event.target.value)} placeholder="مثال: فرع الرياض" required maxLength={120} /></Field><Field label="كود الفرع" required><input value={code} onChange={event => setCode(event.target.value.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 32))} placeholder="RIY-01" required maxLength={32} dir="ltr" /></Field><Field label="المدينة"><input value={city} onChange={event => setCity(event.target.value)} placeholder="اختياري" maxLength={100} /></Field></div><div className="modal-actions"><button className="button primary" type="submit" disabled={create.isPending || !name.trim() || !code.trim()}>{create.isPending ? "جارٍ الإضافة…" : "إضافة الفرع"}</button></div></form>}</section><section className="settings-card"><h3><Building2 size={15} style={{ verticalAlign: "middle", marginLeft: 5 }} /> الفروع المهيأة</h3><p>عدد الفروع: {branches.length}</p>{branches.length === 0 ? <div className="form-hint">لم يُضف أي فرع بعد.</div> : <div className="branch-list">{branches.map(item => <div className="branch-row" key={item.id}><div className="branch-info"><div className="branch-badge">{item.code.slice(0, 3)}</div><div><strong>{item.name}</strong><span>{item.city || "المدينة غير محددة"} · {item.code}</span></div></div><span className="tag good">مفعّل</span></div>)}</div>}</section></div></div>;
 }
 
-function TeamPage({ branches, isAdmin, online }: { branches: BranchView[]; isAdmin: boolean; online: boolean }) {
-  const users = trpc.users.list.useQuery(undefined, { enabled: isAdmin && online, retry: false });
-  const memberships = trpc.branchUsers.list.useQuery({}, { enabled: isAdmin && online, retry: false });
-  const assign = trpc.branchUsers.assign.useMutation();
-  const [userId, setUserId] = useState(""); const [branchId, setBranchId] = useState(""); const [role, setRole] = useState<"employee" | "manager">("employee");
-  const api = trpc.useUtils();
-  const onAssign = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!userId || !branchId) { toast.error("اختر حساباً وفرعاً"); return; }
-    try { await assign.mutateAsync({ userId: Number(userId), branchId: Number(branchId), role, active: true }); await Promise.all([memberships.refetch(), api.branches.list.invalidate()]); toast.success("تم ربط الحساب بالفرع"); }
-    catch (error) { toast.error(error instanceof Error ? error.message : "تعذر تحديث صلاحية الحساب"); }
-  };
-  if (!isAdmin) return <Empty title="إدارة الحسابات تتطلب مدير النظام" text="لا يستطيع الموظف تعديل عضويات الفروع أو صلاحيات الحسابات." icon={<Shield size={20} />} />;
-  return <div><div className="page-heading"><div><h2>المستخدمون والصلاحيات</h2><p>كل موظف يستخدم حسابه المستقل. ربط الحساب بالفرع متاح بعد تسجيل دخول المستخدم مرة واحدة.</p></div><span className="tag info">مصادقة Manus OAuth</span></div><div className="notice" style={{ marginBottom: 14 }}><Users size={16} /><div><strong>إعداد الحساب</strong>إنشاء الحساب يتم عبر شاشة تسجيل الدخول الموثقة؛ ثم يظهر هنا لربطه بفرع ودور. لا ينشئ هذا النموذج حسابات دخول أو كلمات مرور محلية.</div></div><div className="management-two-col"><section className="panel"><div className="panel-heading"><div><h3>ربط مستخدم بفرع</h3><p>صلاحية موظف أو مدير فرع. مدير النظام يبقى منفصلاً.</p></div></div><form onSubmit={onAssign}><div className="form-grid"><Field label="المستخدم المسجل" required full><select value={userId} onChange={event => setUserId(event.target.value)} required><option value="">اختر حساباً</option>{(users.data ?? []).map(user => <option key={user.id} value={user.id}>{user.name || user.email || `حساب #${user.id}`} {user.role === "admin" ? "(مدير النظام)" : ""}</option>)}</select></Field><Field label="الفرع" required><select value={branchId} onChange={event => setBranchId(event.target.value)} required><option value="">اختر فرعاً</option>{branches.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><Field label="الدور" required><select value={role} onChange={event => setRole(event.target.value as typeof role)}><option value="employee">موظف</option><option value="manager">مدير فرع</option></select></Field></div><div className="modal-actions"><button className="button primary" type="submit" disabled={assign.isPending || !userId || !branchId}>{assign.isPending ? "جارٍ الربط…" : "حفظ الصلاحية"}</button><button type="button" className="button" onClick={() => startLogin()}>تسجيل حساب جديد</button></div></form></section><section className="settings-card"><h3><ShieldCheck size={15} style={{ verticalAlign: "middle", marginLeft: 5 }} /> العضويات الحالية</h3><p>{(memberships.data ?? []).length} ربط فرع</p>{memberships.error ? <div className="error-inline">{memberships.error.message}</div> : (memberships.data ?? []).length === 0 ? <div className="form-hint">لا توجد عضويات. سجّل دخول الموظف ثم اربطه بفرع.</div> : <div className="purchase-history">{memberships.data?.map((item, index) => <div className="history-row" key={`${item.userId}-${item.branchId}-${index}`}><span className="history-icon"><Users size={14} /></span><div><b>{item.name || item.email || `حساب #${item.userId}`}</b><small>{item.branchName} · {item.role === "manager" ? "مدير فرع" : "موظف"}</small></div><span className={`tag ${item.active ? "good" : "neutral"}`}>{item.active ? "نشط" : "موقوف"}</span></div>)}</div>}</section></div></div>;
-}
-
 function BackupsPage({ isAdmin, online }: { isAdmin: boolean; online: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const api = trpc.useUtils();
@@ -108,14 +90,14 @@ function BackupsPage({ isAdmin, online }: { isAdmin: boolean; online: boolean })
   const [restoreBackup, setRestoreBackup] = useState<BackupFile | null>(null);
   const [restoreFileName, setRestoreFileName] = useState("");
   const [confirmPhrase, setConfirmPhrase] = useState("");
-  if (!isAdmin) return <Empty title="النسخ الاحتياطي يتطلب مدير النظام" text="تصدير البيانات وحفظها مسؤولية الحساب الإداري فقط." icon={<Shield size={20} />} />;
+  if (!isAdmin) return <Empty title="النسخ الاحتياطي يتطلب مالك المنشأة" text="تصدير البيانات وحفظها مسؤولية الحساب الإداري فقط." icon={<Shield size={20} />} />;
   const exportBackup = async () => {
     setExporting(true);
     try {
       const backup = await api.backup.export.fetch();
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
       const url = URL.createObjectURL(blob); const link = document.createElement("a");
-      link.href = url; link.download = `branchpos-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.href = url; link.download = `atpos-backup-${new Date().toISOString().slice(0, 10)}.json`;
       link.click(); URL.revokeObjectURL(url); toast.success("تم تنزيل نسخة البيانات");
     } catch (error) { toast.error(error instanceof Error ? error.message : "تعذر تنزيل النسخة"); }
     finally { setExporting(false); }
@@ -125,7 +107,7 @@ function BackupsPage({ isAdmin, online }: { isAdmin: boolean; online: boolean })
     if (file.size > 45 * 1024 * 1024) { toast.error("حجم النسخة يتجاوز الحد المسموح (45 ميغابايت)"); return; }
     try {
       const parsed = JSON.parse(await file.text()) as BackupFile;
-      if (parsed.version !== 1 || !parsed.data || typeof parsed.exportedAt !== "string") throw new Error("صيغة النسخة غير متوافقة؛ استخدم نسخة صادرة من نظام الفروع.");
+      if (parsed.version !== 1 || !parsed.data || typeof parsed.exportedAt !== "string") throw new Error("صيغة النسخة غير متوافقة؛ استخدم نسخة صادرة من A.T POS.");
       setRestoreBackup(parsed); setRestoreFileName(file.name); setConfirmPhrase("");
     } catch (error) { toast.error(error instanceof Error ? error.message : "تعذرت قراءة ملف النسخة"); }
   };
@@ -140,7 +122,7 @@ function BackupsPage({ isAdmin, online }: { isAdmin: boolean; online: boolean })
   };
 
   return <div>
-    <div className="page-heading"><div><h2>النسخ الاحتياطي واستعادة البيانات</h2><p>نسخة JSON يدوية من بيانات النطاق، دون حسابات الدخول أو مفاتيح API.</p></div><span className="tag info">مدير النظام</span></div>
+    <div className="page-heading"><div><h2>النسخ الاحتياطي واستعادة البيانات</h2><p>نسخة JSON يدوية من بيانات النطاق، دون حسابات الدخول أو مفاتيح API.</p></div><span className="tag info">مالك المنشأة</span></div>
     <div className="backup-grid">
       <section className="settings-card backup-card"><div className="backup-icon"><DatabaseBackup size={20} /></div><h3>تنزيل نسخة احتياطية</h3><p>تصدير بيانات الفروع والمخزون والعملاء والفواتير والمدفوعات والمرتجعات وسجل التدقيق. احفظ الملف في مكان آمن ومشفّر خارج هذا الجهاز.</p><div className="settings-line"><div><strong>تصدير أحدث البيانات</strong><span>نسخة يدوية حسب الطلب</span></div><button className="button primary small" onClick={() => void exportBackup()} disabled={!online || exporting}>{exporting ? "جارٍ التصدير…" : <><ArrowDownToLine size={13} /> تنزيل النسخة</>}</button></div></section>
       <section className="settings-card backup-card"><div className="backup-icon restore"><RefreshCw size={20} /></div><h3>استعادة نسخة</h3><p>الاستعادة تستبدل بيانات التشغيل الحالية، ولذلك تتطلب تأكيداً صريحاً وتحققاً من الصلاحيات. حسابات الدخول لا تُستبدل.</p>

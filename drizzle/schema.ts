@@ -36,3 +36,73 @@ export const auditEvents = mysqlTable("auditEvents", { id:int("id").autoincremen
 export const syncConflicts = mysqlTable("syncConflicts", { id:int("id").autoincrement().primaryKey(), transactionId:varchar("transactionId",{length:80}).notNull(), branchId:int("branchId").notNull(), payload:text("payload").notNull(), status:mysqlEnum("status",["open","resolved","rejected"]).default("open").notNull(), reviewedBy:int("reviewedBy"), createdAt:timestamp("createdAt").defaultNow().notNull() }, t=>[index("sync_conflicts_status_idx").on(t.status)]);
 
 export const returns = mysqlTable("returns", { id:int("id").autoincrement().primaryKey(), saleId:int("saleId").notNull(), saleItemId:int("saleItemId").notNull(), deviceId:int("deviceId").notNull(), imei:varchar("imei",{length:15}).notNull(), branchId:int("branchId").notNull(), reason:text("reason").notNull(), disposition:mysqlEnum("disposition",["restock","repair","damaged"]).notNull(), createdBy:int("createdBy").notNull(), createdAt:timestamp("createdAt").defaultNow().notNull() }, t=>[index("returns_sale_idx").on(t.saleId),uniqueIndex("returns_sale_item_uq").on(t.saleItemId)]);
+
+// A.T POS credentials are deliberately separate from legacy Manus identities.
+export const accountCredentials = mysqlTable("accountCredentials", {
+  userId: int("userId").primaryKey(),
+  username: varchar("username", { length: 40 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  passwordHash: varchar("passwordHash", { length: 256 }).notNull(),
+  pinHash: varchar("pinHash", { length: 256 }),
+  accountRole: mysqlEnum("accountRole", ["owner", "general_manager", "branch_manager", "employee"]).default("employee").notNull(),
+  accountStatus: mysqlEnum("accountStatus", ["pending", "active", "suspended"]).default("pending").notNull(),
+  emailVerifiedAt: timestamp("emailVerifiedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, t => [uniqueIndex("account_username_uq").on(t.username), uniqueIndex("account_email_uq").on(t.email)]);
+
+export const accountSessions = mysqlTable("accountSessions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  tokenHash: varchar("tokenHash", { length: 64 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  lastActivity: timestamp("lastActivity").defaultNow().notNull(),
+  pinLocked: int("pinLocked").default(0).notNull(),
+  pinAttempts: int("pinAttempts").default(0).notNull(),
+  revokedAt: timestamp("revokedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, t => [uniqueIndex("account_session_token_uq").on(t.tokenHash), index("account_sessions_user_idx").on(t.userId)]);
+
+export const accountChallenges = mysqlTable("accountChallenges", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  purpose: mysqlEnum("purpose", ["password", "username", "verify_email"]).notNull(),
+  codeHash: varchar("codeHash", { length: 256 }).notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  consumedAt: timestamp("consumedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, t => [index("account_challenges_user_purpose_idx").on(t.userId, t.purpose)]);
+
+export const accountThrottles = mysqlTable("accountThrottles", {
+  keyHash: varchar("keyHash", { length: 64 }).primaryKey(),
+  windowStart: timestamp("windowStart").notNull(),
+  attempts: int("attempts").default(0).notNull(),
+});
+
+export const accountMailQuota = mysqlTable("accountMailQuota", {
+  day: varchar("day", { length: 10 }).primaryKey(),
+  attempts: int("attempts").default(0).notNull(),
+});
+
+export const accountAudit = mysqlTable("accountAudit", {
+  id: int("id").autoincrement().primaryKey(),
+  actorId: int("actorId").notNull(),
+  targetId: int("targetId").notNull(),
+  action: varchar("action", { length: 64 }).notNull(),
+  details: text("details"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, t => [index("account_audit_target_idx").on(t.targetId, t.createdAt)]);
+
+// Fingerprints bind a committed logical operation to its authenticated creator.
+// The unique key and domain writes must be committed in the same transaction.
+export const operationReceipts = mysqlTable("operationReceipts", {
+  id: int("id").autoincrement().primaryKey(),
+  kind: mysqlEnum("kind", ["sale", "purchase"]).notNull(),
+  transactionId: varchar("transactionId", { length: 80 }).notNull(),
+  requestHash: varchar("requestHash", { length: 64 }).notNull(),
+  actorId: int("actorId").notNull(),
+  branchId: int("branchId").notNull(),
+  resultId: int("resultId").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, t => [uniqueIndex("operation_receipts_kind_transaction_uq").on(t.kind, t.transactionId)]);
