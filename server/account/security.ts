@@ -50,39 +50,42 @@ export function configuredPublicOrigins(): Set<string> {
   return origins;
 }
 
+const publishedAppOrigin = "https://branchpos-ramusfwc.manus.space";
+const manusPreviewHost = /^[a-z0-9-]+\.sg\d+\.manus\.computer(?::443)?$/i;
+
 /** Never trust arbitrary forwarded host/proto headers. With a reverse proxy,
- * configure ATPOS_PUBLIC_ORIGIN to the exact public origin(s). Direct HTTPS and
- * local development use the server's own Host + actual TLS socket. The platform
- * Preview fallback accepts only one anchored platform-owned forwarded hostname. */
+ * configure ATPOS_PUBLIC_ORIGIN to exact additional public origins. The current
+ * published app origin is explicit; Preview accepts only an anchored
+ * platform-owned hostname. Direct HTTPS/local development retain their prior rules. */
 export function allowedRequestOrigins(req: Request): Set<string> {
   const configured = configuredPublicOrigins();
-  if (configured.size) return configured;
+  const allowed = new Set(configured);
+  allowed.add(publishedAppOrigin);
+
   const forwardedHost = req.get("x-forwarded-host");
-  if (
-    forwardedHost &&
-    /^[a-z0-9-]+\.sg\d+\.manus\.computer(?::443)?$/i.test(forwardedHost)
-  ) {
-    configured.add(
+  if (forwardedHost && manusPreviewHost.test(forwardedHost)) {
+    allowed.add(
       `https://${forwardedHost.toLowerCase().replace(/:443$/, "")}`
     );
   }
   const host = req.get("host");
   if (!host || !/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d{1,5})?$/i.test(host))
-    return configured;
+    return allowed;
   const tls = Boolean(
     (req.socket as typeof req.socket & { encrypted?: boolean })?.encrypted
   );
-  if (tls) configured.add(`https://${host}`);
+  if (!configured.size && tls) allowed.add(`https://${host}`);
   // Preview TLS terminates at the platform, but host names must match the
   // platform's anchored DNS suffix, not an arbitrary forwarded value.
-  if (/^[a-z0-9-]+\.sg\d+\.manus\.computer(?::443)?$/i.test(host))
-    configured.add(`https://${host.replace(/:443$/, "")}`);
+  if (manusPreviewHost.test(host))
+    allowed.add(`https://${host.toLowerCase().replace(/:443$/, "")}`);
   if (
+    !configured.size &&
     process.env.NODE_ENV !== "production" &&
     /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)
   )
-    configured.add(`http://${host}`);
-  return configured;
+    allowed.add(`http://${host}`);
+  return allowed;
 }
 export function assertSafeMutation(req: Request): void {
   if (!req.is("application/json") || req.get("X-ATPOS-Request") !== "1")

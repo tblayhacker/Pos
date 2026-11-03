@@ -377,6 +377,30 @@ describe("CSRF and trustworthy request metadata", () => {
       )
     ).toThrow();
   });
+  it("allows the published app origin and anchored Preview with configured origins", () => {
+    vi.stubEnv("ATPOS_PUBLIC_ORIGIN", "https://pos.example.invalid");
+    expect(() =>
+      assertSafeMutation(
+        request({ origin: "https://branchpos-ramusfwc.manus.space" })
+      )
+    ).not.toThrow();
+    expect(() =>
+      assertSafeMutation(
+        request({
+          origin: "https://8328-example.sg2.manus.computer",
+          "x-forwarded-host": "8328-example.sg2.manus.computer",
+        })
+      )
+    ).not.toThrow();
+    expect(() =>
+      assertSafeMutation(
+        request({
+          origin: "https://attacker.invalid",
+          "x-forwarded-host": "attacker.invalid",
+        })
+      )
+    ).toThrow();
+  });
   it("supports only anchored Preview forwarding and rejects suffix tricks", () => {
     expect(
       allowedRequestOrigins(
