@@ -1,9 +1,12 @@
 import type { Request, Response, NextFunction } from "express";
+import { parse as parseCookie } from "cookie";
+import { newSessionToken } from "./crypto";
 
 export class AccountError extends Error {
   constructor(
     public readonly status: number,
-    message: string
+    message: string,
+    public readonly retryAfterSeconds?: number
   ) {
     super(message);
   }
@@ -64,9 +67,7 @@ export function allowedRequestOrigins(req: Request): Set<string> {
 
   const forwardedHost = req.get("x-forwarded-host");
   if (forwardedHost && manusPreviewHost.test(forwardedHost)) {
-    allowed.add(
-      `https://${forwardedHost.toLowerCase().replace(/:443$/, "")}`
-    );
+    allowed.add(`https://${forwardedHost.toLowerCase().replace(/:443$/, "")}`);
   }
   const host = req.get("host");
   if (!host || !/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d{1,5})?$/i.test(host))
@@ -126,4 +127,27 @@ export function accountResponseHeaders(
 export function requestIp(req: Request): string {
   // Express trust proxy remains disabled; do not parse X-Forwarded-For here.
   return req.ip || req.socket?.remoteAddress || "unknown";
+}
+
+export const THROTTLE_COOKIE = "atpos_browser";
+/** Random host-only cookie is a fairness bucket, NEVER identity/authentication.
+ * Clearing/forging it does not bypass the separate canonical account limiter.
+ * No shared reverse-proxy address or attacker-controlled forwarded IP is used. */
+export function requestBrowser(req: Request, res: Response): string {
+  let browser: string | undefined;
+  try {
+    browser = parseCookie(req.headers.cookie || "")[THROTTLE_COOKIE];
+  } catch {
+    /* Malformed cookies receive a fresh non-authenticating bucket. */
+  }
+  if (browser && /^[A-Za-z0-9_-]{43}$/.test(browser)) return browser;
+  browser = newSessionToken();
+  res.cookie(THROTTLE_COOKIE, browser, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    maxAge: 30 * 24 * 60 * 60_000,
+  });
+  return browser;
 }

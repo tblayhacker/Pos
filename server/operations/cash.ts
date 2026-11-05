@@ -10,6 +10,7 @@ import {
   ne,
   notExists,
 } from "drizzle-orm";
+import { stockAdditions, stockAdditionPayments } from "../inventory/schema";
 import { branches, payments, purchases, sales } from "../../drizzle/schema";
 import { protectedProcedure, router } from "../_core/trpc";
 import { assertManagerBranch, managerBranchIds } from "../reporting/access";
@@ -151,6 +152,7 @@ export async function loadCashSources(
       .limit(MAX_SOURCE_ROWS + 1),
     "قيود اليوم"
   );
+  const stockPayments = bounded(await db.select({ id: stockAdditionPayments.id, stockAdditionId: stockAdditionPayments.stockAdditionId, method: stockAdditionPayments.method, amountHalala: stockAdditionPayments.amountHalala, addedAt: stockAdditions.addedAt }).from(stockAdditionPayments).innerJoin(stockAdditions, eq(stockAdditionPayments.stockAdditionId, stockAdditions.id)).where(and(eq(stockAdditions.branchId, branchId), gte(stockAdditions.addedAt, start), lt(stockAdditions.addedAt, end))).orderBy(stockAdditionPayments.id).limit(MAX_SOURCE_ROWS + 1), "دفعات إضافة المخزون لليوم");
   const entries = entryRows.map(
     ({ id, category, method, amountHalala, date, movementId }) => ({
       id,
@@ -164,6 +166,7 @@ export async function loadCashSources(
   return {
     salesPayments,
     purchases: purchaseRows,
+    stockAdditionPayments: stockPayments,
     movementPayments: collections,
     entries,
     entryRows,
@@ -229,6 +232,7 @@ export async function previewCashDay(
     sourceCounts: {
       salesPayments: sources.salesPayments.length,
       purchases: sources.purchases.length,
+      stockAdditions: sources.stockAdditionPayments?.length ?? 0,
       movementPayments: sources.movementPayments.length,
       entries: sources.entries.length,
     },
@@ -407,6 +411,7 @@ export const cashDeskRouter = router({
           openingHalala: day.openingHalala,
           cashSalesHalala: rest.cashSalesHalala,
           cashPurchasesHalala: rest.cashPurchasesHalala,
+          cashStockAdditionsHalala: rest.cashStockAdditionsHalala ?? 0,
           cashMovementCollectionsHalala: rest.cashMovementCollectionsHalala,
           cashDepositsHalala: rest.cashDepositsHalala,
           cashExpensesHalala: rest.cashExpensesHalala,

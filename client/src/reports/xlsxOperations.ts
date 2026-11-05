@@ -142,6 +142,7 @@ export function cash(workbook: Workbook, report: ReportData) {
     row.openingHalala === null
       ? "الافتتاح مفقود — ليس صفراً؛ المتوقع غير معلوم"
       : "افتتاح مسجل",
+    amount(row.stockAdditionsCashHalala ?? 0),
   ]);
   sheet(
     workbook,
@@ -167,6 +168,7 @@ export function cash(workbook: Workbook, report: ReportData) {
       text("رقم لقطة التقفيل", 20),
       text("مراجعة التقفيل", 45),
       text("توضيح الرصيد", 55),
+      sar("إضافة مخزون — صرف نقدي مستقل"),
     ],
     rows,
     `صندوق يوم ${report.cash.date} كاملاً، غير متأثر ببحث الأجهزة وليس مجموع الفترة. خلية الافتتاح الفارغة تعني غير مسجل، لا صفر. التقفيل لقطة محفوظة لا تتغير بصمت.`

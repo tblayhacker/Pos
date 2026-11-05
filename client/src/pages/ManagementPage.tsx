@@ -690,7 +690,7 @@ function BackupsPage({
     try {
       const parsed = JSON.parse(await file.text()) as BackupFile;
       if (
-        ![1, 2].includes(parsed.version) ||
+        ![1, 2, 3].includes(parsed.version) ||
         !parsed.data ||
         typeof parsed.exportedAt !== "string"
       )

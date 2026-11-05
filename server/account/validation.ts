@@ -13,6 +13,15 @@ const username = z
     "اسم المستخدم من 3 إلى 40 حرفاً إنجليزياً أو رقماً أو . _ -"
   );
 const email = z.string().trim().toLowerCase().email().max(320);
+const loginIdentifier = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(320)
+  .refine(
+    value => (value.includes("@") ? email : username).safeParse(value).success,
+    "أدخل البريد الإلكتروني أو اسم المستخدم الصحيح"
+  );
 export const strongPassword = z
   .string()
   .min(12, "كلمة المرور 12 حرفاً على الأقل")
@@ -36,7 +45,9 @@ const code = z.string().regex(/^\d{6}$/);
 const id = z.number().int().positive().max(2_147_483_647);
 export const accountSchemas = {
   empty: z.object({}).strict(),
-  login: z.object({ username, password: z.string().min(1).max(128) }).strict(),
+  login: z
+    .object({ username: loginIdentifier, password: z.string().min(1).max(128) })
+    .strict(),
   register: z
     .object({
       name: z.string().trim().min(1).max(160),

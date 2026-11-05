@@ -46,7 +46,8 @@ export class AccountApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly requiresLogin = false
+    public readonly requiresLogin = false,
+    public readonly retryAfterSeconds?: number
   ) {
     super(message);
     this.name = "AccountApiError";
@@ -98,7 +99,15 @@ export async function accountRequest<T>(
   }
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    if ([409, 423].includes(response.status) && headers["X-ATPOS-User"] && !["/register", "/login", "/recovery", "/reset", "/bootstrap"].includes(path) && typeof window !== "undefined") window.dispatchEvent(new Event("atpos-session-check"));
+    if (
+      [409, 423].includes(response.status) &&
+      headers["X-ATPOS-User"] &&
+      !["/register", "/login", "/recovery", "/reset", "/bootstrap"].includes(
+        path
+      ) &&
+      typeof window !== "undefined"
+    )
+      window.dispatchEvent(new Event("atpos-session-check"));
     const payload =
       data && typeof data === "object" ? (data as Record<string, unknown>) : {};
     throw new AccountApiError(
@@ -108,7 +117,13 @@ export async function accountRequest<T>(
       response.status,
       (response.status === 401 && path !== "/unlock") ||
         payload.requiresLogin === true ||
-        payload.reauthRequired === true
+        payload.reauthRequired === true,
+      response.status === 429
+        ? parseRetryAfter(
+            response.headers.get("Retry-After"),
+            payload.retryAfterSeconds
+          )
+        : undefined
     );
   }
   if (data === null && response.status !== 204) {
@@ -117,14 +132,52 @@ export async function accountRequest<T>(
       response.status
     );
   }
-  if (body !== undefined && ["/login", "/logout", "/bootstrap", "/password", "/pin", "/lock", "/unlock", "/reset", "/team/approve", "/team/suspend"].includes(path)) notifyOtherTabs("session");
+  if (
+    body !== undefined &&
+    [
+      "/login",
+      "/logout",
+      "/bootstrap",
+      "/password",
+      "/pin",
+      "/lock",
+      "/unlock",
+      "/reset",
+      "/team/approve",
+      "/team/suspend",
+    ].includes(path)
+  )
+    notifyOtherTabs("session");
   return (data ?? {}) as T;
+}
+
+/** Use the server's remaining time, never restart a hard-coded 15-minute delay. */
+function parseRetryAfter(
+  header: string | null,
+  payload: unknown
+): number | undefined {
+  const value = header && /^\d+$/.test(header) ? Number(header) : payload;
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? value
+    : undefined;
+}
+export function retrySecondsRemaining(
+  deadline: number,
+  now = Date.now()
+): number {
+  return Math.max(0, Math.ceil((deadline - now) / 1000));
+}
+const arabicInteger = new Intl.NumberFormat("ar-SA", { useGrouping: false });
+export function formatRetryCountdown(seconds: number): string {
+  const bounded = Math.max(0, Math.ceil(seconds));
+  return `يمكنك إعادة المحاولة بعد ${arabicInteger.format(Math.floor(bounded / 60))} دقيقة و${arabicInteger.format(bounded % 60)} ثانية`;
 }
 
 export const accountApi = {
   status: (options?: AccountRequestOptions) =>
     accountRequest<AccountStatus>("/status", undefined, options),
   login: (
+    // Kept for compatibility: username carries an email OR a username.
     body: { username: string; password: string },
     options?: AccountRequestOptions
   ) => accountRequest<AccountMessage>("/login", body, options),

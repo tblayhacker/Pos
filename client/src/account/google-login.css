@@ -1,0 +1,20 @@
+.atpos-google-login {
+  margin-top: 1.25rem;
+}
+.atpos-google-login .atpos-auth-button {
+  width: 100%;
+}
+.atpos-google-g {
+  color: #4285f4;
+  font-family: Arial, sans-serif;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.atpos-google-login button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+.atpos-google-login .atpos-auth-caption {
+  line-height: 1.8;
+}

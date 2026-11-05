@@ -3,6 +3,7 @@ import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { TrpcContext } from "./_core/context";
 
 vi.mock("./db", () => ({ getDb: vi.fn() }));
+vi.mock("./inventory/router", () => ({ readStockAdditions: vi.fn(async () => []) }));
 vi.mock("./reporting/repository", async importOriginal => {
   const actual =
     await importOriginal<typeof import("./reporting/repository")>();

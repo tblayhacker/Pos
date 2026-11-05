@@ -2,13 +2,75 @@
   "version": "7",
   "dialect": "mysql",
   "entries": [
-    { "idx": 0, "version": "5", "when": 1788785580464, "tag": "0000_initial_users", "breakpoints": true },
-    { "idx": 1, "version": "5", "when": 1793530800000, "tag": "0001_branchpos_domain", "breakpoints": true },
-    { "idx": 2, "version": "5", "when": 1793530801000, "tag": "0002_branchpos_returns", "breakpoints": true },
-    { "idx": 3, "version": "5", "when": 1793530802000, "tag": "0003_identity_ciphertext_capacity", "breakpoints": true },
-    { "idx": 4, "version": "5", "when": 1793530803000, "tag": "0004_resale_return_constraints", "breakpoints": true },
-    { "idx": 5, "version": "5", "when": 1793530804000, "tag": "0005_local_accounts", "breakpoints": true },
-    { "idx": 6, "version": "5", "when": 1793530805000, "tag": "0006_operation_receipts", "breakpoints": true },
-    { "idx": 7, "version": "5", "when": 1793530806000, "tag": "0007_operations_reporting", "breakpoints": true }
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1788785580464,
+      "tag": "0000_initial_users",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1793530800000,
+      "tag": "0001_branchpos_domain",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1793530801000,
+      "tag": "0002_branchpos_returns",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1793530802000,
+      "tag": "0003_identity_ciphertext_capacity",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1793530803000,
+      "tag": "0004_resale_return_constraints",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1793530804000,
+      "tag": "0005_local_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1793530805000,
+      "tag": "0006_operation_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1793530806000,
+      "tag": "0007_operations_reporting",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1793530807000,
+      "tag": "0008_stock_additions",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1793530808000,
+      "tag": "0009_google_login",
+      "breakpoints": true
+    }
   ]
 }

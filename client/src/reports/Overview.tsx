@@ -100,6 +100,9 @@ export function Overview({
                     <dd>{money(branch.summary.purchaseCostHalala)}</dd>
                   </div>
                   <div>
+                    <dt>إضافة مخزون — تكلفة مستقلة</dt><dd>{money((report.stockAdditions ?? []).filter(row => row.branchId === branch.id).reduce((sum, row) => sum + row.costHalala, 0))}</dd>
+                  </div>
+                  <div>
                     <dt>الربح الإجمالي المعدّل</dt>
                     <dd>{money(branch.summary.adjustedGrossProfitHalala)}</dd>
                   </div>

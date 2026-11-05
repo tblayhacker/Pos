@@ -8,6 +8,8 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { createAccountRouter } from "../account/routes";
+import { createGoogleRouter } from "../google/routes";
+import { createGooglePrivacyRouter } from "../google/privacy";
 
 async function startServer() {
   const app = express();
@@ -15,6 +17,8 @@ async function startServer() {
   // Never trust arbitrary X-Forwarded-For/Host values for account limits/origins.
   app.set("trust proxy", false);
   app.use("/api/account", createAccountRouter());
+  app.use("/api/google", createGoogleRouter());
+  app.use(createGooglePrivacyRouter());
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

@@ -11,7 +11,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-export type AssistantFormKind = "sale" | "purchase" | "customer" | "movement";
+export type AssistantFormKind = "sale" | "purchase" | "stockAddition" | "customer" | "movement";
 export type AssistantValidationContext =
   | AssistantFormKind
   | "movement-action-payment"
@@ -116,6 +116,7 @@ const examples: Record<AssistantFormKind, string> = {
   sale: "مثال: ابحث عن آيفون ١٦ برو، آخر أربعة أرقام ٣٤١٤، والسعر المقترح ٢٨٠٠ ريال.",
   purchase:
     "مثال: شراء آيفون ١٥ برو أسود ٢٥٦ جيجا مستعمل، اسم البائع ...، التكلفة ٢٤٠٠ ريال، وطريقة الدفع تحويل.",
+  stockAddition: "مثال: أضف للمخزون آيفون ١٥ أسود ٢٥٦ جيجا جديد، IMEI ...، التكلفة ١٨٠٠ ريال دفعت ١٠٠٠ نقد و٨٠٠ تحويل، تاريخ الإضافة ...، السبب توريد للمحل.",
   customer:
     "مثال: أضف عميلاً اسمه ...، ورقم هاتفه ...، ونوع السجل عميل.",
   movement:
@@ -162,6 +163,7 @@ export default function VoiceCommandAssistant({
   const formLabel = {
     sale: "البيع",
     purchase: "الشراء والاستبدال",
+    stockAddition: "إضافة المخزون",
     customer: "العميل أو المورد",
     movement: "حركة الجهاز",
   }[formKind];
@@ -303,6 +305,10 @@ export default function VoiceCommandAssistant({
       if (!fields.imei) missing.push("يلزم IMEI كامل؛ آخر أربعة أرقام لا تكفي لتسجيل الشراء.");
       for (const [value, label] of required) if (value === null || value === "") missing.push(`لم يُتعرف على ${label}.`);
       if (fields.purchasedAt && !fields.purchasedAt.includes("T")) missing.push("لم يُذكر وقت الشراء؛ راجع الوقت الحالي في الحقل قبل الاعتماد.");
+    } else if (validationContext === "stockAddition") {
+      if (!fields.imei) missing.push("يلزم IMEI كامل من 15 رقماً لإضافة المخزون.");
+      for (const [value, label] of [[fields.company, "الشركة"], [fields.model, "الطراز"], [fields.color, "اللون"], [fields.capacity, "السعة"], [fields.condition, "حالة الجهاز"], [fields.amountRiyal, "التكلفة"], [fields.purchasedAt, "تاريخ الإضافة"], [fields.reason, "سبب الإضافة"]]) if (value === null || value === "") missing.push(`لم يُتعرف على ${label}.`);
+      if (!hasPayment) missing.push("حدد طريقة الدفع الفعلي أو تقسيم الدفعات.");
     } else if (validationContext === "customer") {
       if (!fields.name) missing.push("اسم العميل أو المورد مطلوب لإضافة السجل.");
     } else if (validationContext === "movement") {

@@ -2,6 +2,7 @@
   "routes": [
     { "path": "/", "title": "تقارير الفروع اليومية" },
     { "path": "/login", "title": "تسجيل دخول A.T POS" },
+    { "path": "/privacy", "title": "خصوصية تسجيل Google" },
     { "path": "/register", "title": "إنشاء حساب موظف" },
     { "path": "/forgot-password", "title": "استعادة كلمة المرور" },
     { "path": "/forgot-username", "title": "استعادة اسم المستخدم" },

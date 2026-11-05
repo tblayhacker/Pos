@@ -1,8 +1,12 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName } from "drizzle-orm";
-
-vi.mock("./store", () => ({ accountDatabase: vi.fn(), audit: vi.fn() }));
+import { getTableName, type SQL } from "drizzle-orm";
+import { MySqlDialect } from "drizzle-orm/mysql-core";
+vi.mock("./store", () => ({
+  accountDatabase: vi.fn(),
+  audit: vi.fn(),
+  refundLoginThrottle: vi.fn(),
+}));
 vi.mock("../_core/sdk", () => ({
   sdk: {
     authenticateRequest: vi.fn(),
@@ -20,14 +24,16 @@ vi.mock("./sessions", async importOriginal => {
   return { ...actual, issueSession: vi.fn(), revokeUserSessions: vi.fn() };
 });
 
-import { accountDatabase, audit } from "./store";
+import { accountDatabase, audit, refundLoginThrottle } from "./store";
 import { hashSecret } from "./crypto";
 import { sdk } from "../_core/sdk";
 import {
   bootstrapOwner,
+  canonicalLoginIdentifier,
   changePassword,
   completeRecovery,
   eligibleBootstrapIdentity,
+  loginAccount,
   requestRecovery,
   setPin,
   unlockSession,
@@ -49,17 +55,22 @@ let challenge: any;
 let local: LocalSession;
 let legacyUsers: any[];
 let changes: { table: string; values: Record<string, unknown> }[];
+const dialect = new MySqlDialect();
 function fakeStore() {
   const db: any = {
     transaction: async (fn: (tx: any) => Promise<unknown>) => fn(db),
     select: () => {
       let table = "";
+      let condition: ReturnType<MySqlDialect["sqlToQuery"]> | undefined;
       const query: any = {
         from: (value: any) => {
           table = getTableName(value);
           return query;
         },
-        where: () => query,
+        where: (where: SQL) => {
+          condition = dialect.sqlToQuery(where);
+          return query;
+        },
         orderBy: () => query,
         limit: () => query,
         for: async () => queryRows(),
@@ -67,8 +78,18 @@ function fakeStore() {
           Promise.resolve(queryRows()).then(resolve, reject),
       };
       const queryRows = () => {
-        if (table === "accountCredentials")
+        if (table === "accountCredentials") {
+          if (condition && !condition.sql.includes(" or ")) {
+            for (const column of ["email", "username"]) {
+              if (
+                condition.sql === `\`accountCredentials\`.\`${column}\` = ?` &&
+                credentials?.[column] !== condition.params[0]
+              )
+                return [];
+            }
+          }
           return credentials ? [{ ...credentials }] : [];
+        }
         if (table === "accountSessions") return session ? [{ ...session }] : [];
         if (table === "accountChallenges")
           return challenge && !challenge.consumedAt ? [{ ...challenge }] : [];
@@ -139,6 +160,97 @@ beforeEach(() => {
   vi.mocked(issueSession).mockResolvedValue({
     token: randomBytes(32).toString("base64url"),
     id: 2,
+  });
+});
+
+describe("local email and username login", () => {
+  it("maps both known aliases to the existing username throttle bucket", async () => {
+    expect(await canonicalLoginIdentifier(" VERIFIED@EXAMPLE.INVALID ")).toBe(
+      credentials.username
+    );
+    expect(await canonicalLoginIdentifier(" TEST.EMPLOYEE ")).toBe(
+      credentials.username
+    );
+    expect(await canonicalLoginIdentifier(" UNKNOWN@EXAMPLE.INVALID ")).toBe(
+      "unknown@example.invalid"
+    );
+    credentials = null;
+    expect(await canonicalLoginIdentifier(" UNKNOWN@EXAMPLE.INVALID ")).toBe(
+      "unknown@example.invalid"
+    );
+  });
+  it.each(["test.employee", " VERIFIED@EXAMPLE.INVALID "])(
+    "issues an ordinary isolated session via %s without changing role, PIN or status",
+    async identifier => {
+      const original = secret();
+      credentials.passwordHash = await hashSecret(original);
+      legacyUsers = [
+        { id: 17, role: "user", email: credentials.email, name: "Test" },
+      ];
+      const result = await loginAccount(identifier, original);
+      expect(result.user).toMatchObject({
+        id: 17,
+        role: "user",
+        accountRole: "employee",
+        accountStatus: "active",
+        hasPin: false,
+      });
+      expect(issueSession).toHaveBeenCalledWith(expect.anything(), 17);
+      expect(changes).toEqual([
+        { table: "users", values: { lastSignedIn: expect.any(Date) } },
+      ]);
+      expect(credentials.accountRole).toBe("employee");
+      expect(credentials.pinHash).toBeNull();
+      expect(result.user).not.toHaveProperty("passwordHash");
+      expect(refundLoginThrottle).toHaveBeenCalledWith(
+        expect.anything(),
+        "test.employee",
+        undefined
+      );
+    }
+  );
+  it("keeps pending login available for status/email verification and blocks suspended accounts generically", async () => {
+    const original = secret();
+    credentials.passwordHash = await hashSecret(original);
+    credentials.accountStatus = "pending";
+    legacyUsers = [
+      { id: 17, role: "user", email: credentials.email, name: "Test" },
+    ];
+    expect(
+      (await loginAccount(credentials.email, original)).user.accountStatus
+    ).toBe("pending");
+    vi.mocked(issueSession).mockClear();
+    vi.mocked(refundLoginThrottle).mockClear();
+    credentials.accountStatus = "suspended";
+    const suspended = await loginAccount(credentials.email, original).catch(
+      error => error
+    );
+    credentials = null;
+    const unknown = await loginAccount(
+      "unknown@example.invalid",
+      original
+    ).catch(error => error);
+    expect(suspended.status).toBe(401);
+    expect(unknown.message).toBe(suspended.message);
+    expect(issueSession).not.toHaveBeenCalled();
+    expect(refundLoginThrottle).not.toHaveBeenCalled();
+  });
+  it("never refunds failed passwords", async () => {
+    credentials.passwordHash = await hashSecret(secret());
+    await expect(
+      loginAccount(credentials.email, secret())
+    ).rejects.toMatchObject({ status: 401 });
+    expect(refundLoginThrottle).not.toHaveBeenCalled();
+    expect(issueSession).not.toHaveBeenCalled();
+  });
+  it("does not authenticate an unknown email even when another account has that password", async () => {
+    const original = secret();
+    credentials.passwordHash = await hashSecret(original);
+    await expect(
+      loginAccount("unknown@example.invalid", original)
+    ).rejects.toMatchObject({ status: 401 });
+    expect(issueSession).not.toHaveBeenCalled();
+    expect(refundLoginThrottle).not.toHaveBeenCalled();
   });
 });
 

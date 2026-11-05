@@ -130,6 +130,11 @@ export function payments(workbook: Workbook, report: ReportData) {
     "إجماليات كل فاتورة تظهر مرة واحدة فقط. استخدم مرشح المصدر: تحصيل الحركة بتاريخ قبضه مستقل، والتحصيل السابق المرتبط بفاتورة ليس قبضاً جديداً. لا تجمع مصادر القبض معاً دون تسوية."
   );
 }
+export function stockAdditions(workbook: Workbook, report: ReportData) {
+  if (report.stockAdditions === undefined) return;
+  const rows: ExportRow[] = report.stockAdditions.flatMap(row => row.payments.map((p, i) => [row.transactionId, row.addedAt, row.branchName, row.employeeName, ...deviceValues(row), row.reason, i === 0 ? amount(row.costHalala) : null, methodLabels[p.method], amount(p.amountHalala), p.method === "bank_transfer" ? "مصروف مخزون بنكي" : p.method === "cash" ? "صرف مخزون نقدي" : "دفع فعلي آخر"]));
+  sheet(workbook, report, "إضافة مخزون", [text("مرجع الحركة", 42), text("التاريخ ISO", 29), text("الفرع"), text("المنفذ"), ...deviceColumns, text("السبب"), sar("التكلفة — مرة واحدة"), text("الوسيلة"), sar("المبلغ المدفوع"), text("التصنيف")], rows, "حركة مستقلة عن مشتريات العملاء؛ التكلفة تظهر مرة واحدة والدفعات كل على حدة. لا تجمع مجدداً كإيراد أو مصروف يدوي.");
+}
 export function purchases(workbook: Workbook, report: ReportData) {
   const rows: ExportRow[] = report.purchases.map(row => [
     row.transactionId,

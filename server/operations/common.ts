@@ -34,6 +34,18 @@ export function bounded<T>(
     );
   return rows;
 }
+export function databaseErrorCode(error: unknown): string | undefined {
+  // Drizzle wraps driver errors in `cause`; never parse SQL/message text.
+  const visited = new Set<unknown>();
+  let current = error;
+  while (current && typeof current === "object" && !visited.has(current)) {
+    visited.add(current);
+    const { code, cause } = current as { code?: unknown; cause?: unknown };
+    if (typeof code === "string" && code.startsWith("ER_")) return code;
+    current = cause;
+  }
+  return undefined;
+}
 export async function atomic<T>(
   db: OperationsDatabase,
   callback: (tx: OperationsExecutor) => Promise<T>
@@ -42,8 +54,14 @@ export async function atomic<T>(
     return await db.transaction(callback);
   } catch (error) {
     if (error instanceof TRPCError) throw error;
+    const driverCode = databaseErrorCode(error);
     throw new TRPCError({
-      code: "CONFLICT",
+      code:
+        driverCode === "ER_DUP_ENTRY"
+          ? "CONFLICT"
+          : driverCode === "ER_LOCK_WAIT_TIMEOUT"
+            ? "TIMEOUT"
+            : "INTERNAL_SERVER_ERROR",
       message:
         "تعذر اعتماد العملية المتزامنة. أعد المحاولة بنفس المعرّف؛ لا تنشئ قيداً مكرراً.",
       cause: error,
@@ -69,14 +87,12 @@ export async function audit(
   action: string,
   details: unknown
 ) {
-  await tx
-    .insert(auditEvents)
-    .values({
-      branchId,
-      entityType,
-      entityId,
-      action,
-      actorId: principal.id,
-      details: JSON.stringify(details),
-    });
+  await tx.insert(auditEvents).values({
+    branchId,
+    entityType,
+    entityId,
+    action,
+    actorId: principal.id,
+    details: JSON.stringify(details),
+  });
 }

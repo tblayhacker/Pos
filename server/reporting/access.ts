@@ -20,7 +20,7 @@ export function isGlobalReportManager(user: ReportingPrincipal): boolean {
 
 /** Membership never promotes an explicitly registered employee into management. */
 export async function managerBranchIds(
-  db: ReportingDatabase,
+  db: Pick<ReportingDatabase, "select">,
   user: ReportingPrincipal,
   branchId?: number
 ): Promise<number[]> {
@@ -69,7 +69,7 @@ export async function managerBranchIds(
 }
 
 export async function assertManagerBranch(
-  db: ReportingDatabase,
+  db: Pick<ReportingDatabase, "select">,
   user: ReportingPrincipal,
   branchId: number
 ): Promise<void> {

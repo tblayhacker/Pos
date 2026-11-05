@@ -15,6 +15,7 @@ import {
   assertExpectedPrincipal,
   assertSafeMutation,
   requestIp,
+  requestBrowser,
 } from "./security";
 import {
   mayManageAccount,
@@ -154,6 +155,20 @@ describe("strict account input", () => {
     }
   );
   it("rejects weak secrets, non-four-digit PIN, unexpected props, and missing branch", () => {
+    expect(
+      accountSchemas.login.parse({
+        username: " PERSON@EXAMPLE.INVALID ",
+        password: " secret ",
+      })
+    ).toEqual({ username: "person@example.invalid", password: " secret " });
+    expect(
+      accountSchemas.register.safeParse({
+        name: "Test",
+        username: "person@example.invalid",
+        email: "person@example.invalid",
+        password: randomPassword(),
+      }).success
+    ).toBe(false);
     expect(strongPassword.safeParse("a".repeat(12)).success).toBe(false);
     expect(
       accountSchemas.bootstrap.safeParse({
@@ -299,6 +314,34 @@ describe("server idle lock and local token source", () => {
 });
 
 describe("CSRF and trustworthy request metadata", () => {
+  it("creates 256-bit host-only HttpOnly browser cookies, preserving valid cookies and replacing malformed ones", () => {
+    const cookie = vi.fn();
+    const first = requestBrowser(
+      request({ cookie: "atpos_browser=not-a-token" }),
+      { cookie } as never
+    );
+    const second = requestBrowser(request(), { cookie } as never);
+    expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first).not.toBe(second);
+    expect(cookie).toHaveBeenCalledWith("atpos_browser", first, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none",
+      path: "/",
+      maxAge: 30 * 24 * 60 * 60_000,
+    });
+    cookie.mockClear();
+    expect(
+      requestBrowser(
+        request({
+          cookie: `atpos_browser=${first}`,
+          "x-forwarded-for": "untrusted",
+        }),
+        { cookie } as never
+      )
+    ).toBe(first);
+    expect(cookie).not.toHaveBeenCalled();
+  });
   it.each([
     "",
     "0",

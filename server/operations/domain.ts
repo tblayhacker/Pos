@@ -168,6 +168,7 @@ export function assertCanRefund(
 }
 
 export interface CashSources {
+  stockAdditionPayments?: { id: number; stockAdditionId: number; method: "cash" | "bank_transfer" | "other"; amountHalala: number; addedAt: Date }[];
   salesPayments: {
     id: number;
     saleId: number;
@@ -224,6 +225,7 @@ export function calculateCashTotals(
       salesUnconfirmedHalala: safeSum(
         legacy.filter(p => p.status === "pending").map(p => p.amountHalala)
       ),
+      stockAdditionsHalala: safeSum((sources.stockAdditionPayments ?? []).filter(p => p.method === method).map(p => safeAmount(p.amountHalala))),
       purchasesHalala: safeSum(
         sources.purchases
           .filter(p => p.paymentMethod === method)
@@ -276,6 +278,7 @@ export function calculateCashTotals(
     openingHalala,
     cashSalesHalala: cash.salesRecordedHalala,
     cashPurchasesHalala: cash.purchasesHalala,
+    cashStockAdditionsHalala: cash.stockAdditionsHalala ?? 0,
     cashMovementCollectionsHalala,
     cashDepositsHalala: cash.depositsHalala,
     cashExpensesHalala: cash.expensesHalala,
@@ -290,6 +293,7 @@ export function calculateCashTotals(
             cashMovementCollectionsHalala,
             cash.depositsHalala,
             -cash.purchasesHalala,
+            -(cash.stockAdditionsHalala ?? 0),
             -cash.expensesHalala,
             -cash.refundsHalala,
             -cash.withdrawalsHalala,
@@ -303,6 +307,7 @@ export function calculateCashTotals(
         (a, b) => a.id - b.id
       ),
       entries: [...sources.entries].sort((a, b) => a.id - b.id),
+      ...((sources.stockAdditionPayments ?? []).length ? { stockAdditionPayments: [...sources.stockAdditionPayments!].sort((a, b) => a.id - b.id) } : {}),
     }),
   };
 }

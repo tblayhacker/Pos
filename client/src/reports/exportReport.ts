@@ -1,7 +1,7 @@
 import type { ReportData } from "@shared/reporting";
 import type { Workbook } from "exceljs";
 import { overview } from "./xlsxOverview";
-import { sales, payments, purchases } from "./xlsxTransactions";
+import { sales, payments, purchases, stockAdditions } from "./xlsxTransactions";
 import { movements, returns, cash } from "./xlsxOperations";
 
 function assertExportable(report: ReportData) {
@@ -32,6 +32,7 @@ export async function createReportWorkbook(
   sales(workbook, report);
   payments(workbook, report);
   purchases(workbook, report);
+  stockAdditions(workbook, report);
   movements(workbook, report);
   returns(workbook, report);
   cash(workbook, report);

@@ -24,6 +24,8 @@ import { getDb } from "./db";
 import { getDashboardSummary } from "./dashboard";
 import { hashOperationInput, verifyOperationReplay } from "./idempotency";
 import { assertManagerBranch } from "./reporting/access";
+import { stockBackupFields, exportStockBackup, hasStockData, deleteStockForRestore, restoreStockAfterLegacy, validateStockBackupRelations } from "./inventory/backup";
+import { stockAdditionsRouter } from "./inventory/router";
 import { reportsRouter } from "./reporting/router";
 import { operationsRouter, cashDeskRouter } from "./operations";
 import {
@@ -262,7 +264,9 @@ const backupDataSchema = z
 const backupDataV2Schema = backupDataSchema
   .extend(operationsBackupFields)
   .strict();
+const backupDataV3Schema = backupDataV2Schema.extend(stockBackupFields).strict();
 const backupRestoreSchema = z.discriminatedUnion("version", [
+  z.object({ version: z.literal(3), exportedAt: backupDate, data: backupDataV3Schema }).strict(),
   z
     .object({
       version: z.literal(1),
@@ -458,6 +462,7 @@ async function requireBranch(userId: number, role: string, branchId: number) {
 const branchInput = z.object({ branchId: id });
 
 export const appRouter = router({
+  stockAdditions: stockAdditionsRouter,
   reports: reportsRouter,
   movements: operationsRouter,
   cashDesk: cashDeskRouter,
@@ -1493,7 +1498,7 @@ export const appRouter = router({
               tx.select().from(syncConflicts),
             ]);
           return {
-            version: 2 as const,
+            version: 3 as const,
             exportedAt: new Date().toISOString(),
             data: {
               branches: bs,
@@ -1508,6 +1513,7 @@ export const appRouter = router({
               auditEvents: au,
               syncConflicts: sc,
               ...(await exportOperationsBackup(tx)),
+              ...(await exportStockBackup(tx)),
             },
           };
         },
@@ -1546,8 +1552,9 @@ export const appRouter = router({
         const existingUsers = await db.select({ id: users.id }).from(users);
         const userIds = new Set(existingUsers.map(u => u.id));
         validateBackupRelations(d, userIds);
-        if (b.version === 2)
+        if (b.version === 2 || b.version === 3)
           validateOperationsBackupRelations(b.data, b.data, userIds);
+        if (b.version === 3) validateStockBackupRelations(b.data, b.data, userIds);
         try {
           await db.transaction(
             async tx => {
@@ -1558,6 +1565,8 @@ export const appRouter = router({
                     "هذه النسخة القديمة لا تتضمن حركات الأجهزة والصندوق الموجودة. استخدم نسخة كاملة من الإصدار الثاني؛ لم تتغير البيانات.",
                 });
               }
+              if (b.version !== 3 && await hasStockData(tx)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "هذه النسخة لا تشمل إضافات المخزون الموجودة؛ استخدم نسخة كاملة من الإصدار الثالث. لم تتغير البيانات." });
+              await deleteStockForRestore(tx);
               await deleteOperationsForRestore(tx);
               await tx.delete(returns);
               await tx.delete(payments);
@@ -1590,8 +1599,9 @@ export const appRouter = router({
                 await tx.insert(syncConflicts).values(d.syncConflicts);
               if (d.auditEvents.length)
                 await tx.insert(auditEvents).values(d.auditEvents);
-              if (b.version === 2)
+              if (b.version === 2 || b.version === 3)
                 await restoreOperationsAfterLegacy(tx, b.data);
+              if (b.version === 3) await restoreStockAfterLegacy(tx, b.data);
               const counts = Object.fromEntries(
                 Object.entries(d).map(([key, rows]) => [key, rows.length])
               );
@@ -1627,7 +1637,7 @@ export const appRouter = router({
           .object({
             transactionId: z.string().min(8).max(80),
             branchId: id,
-            kind: z.enum(["sale", "purchase"]),
+            kind: z.enum(["sale", "purchase", "stockAddition"]),
             operationId: z.string().uuid(),
             code: z.string().regex(/^[A-Z_]{1,32}$/),
           })

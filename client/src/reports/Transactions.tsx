@@ -1,7 +1,9 @@
+import { stockAdditionLabels } from "@shared/stockAddition";
 import type {
   ReportData,
   ReportPurchase,
   ReportReturn,
+  ReportStockAddition,
 } from "@shared/reporting";
 import { dateLabel, money } from "./format";
 import {
@@ -60,6 +62,8 @@ export function Purchases({ report }: { report: ReportData }) {
     },
   ];
   return (
+    <>
+    <StockAdditions report={report} />
     <Panel
       title="الأجهزة المشتراة"
       note="الشراء مستقل عن البيع؛ تحويل الفرع لا ينشئ تكلفة شراء جديدة."
@@ -77,7 +81,20 @@ export function Purchases({ report }: { report: ReportData }) {
         emptyTitle="لا مشتريات ضمن الفترة والبحث"
       />
     </Panel>
+    </>
   );
+}
+export function StockAdditions({ report }: { report: ReportData }) {
+  const columns: Column<ReportStockAddition>[] = [
+    { key: "device", title: "الجهاز / IMEI", render: row => <DeviceCell device={row} /> },
+    { key: "date", title: "المرجع / التاريخ", render: row => <div className="r-cell-stack"><b>{row.transactionId}</b><small>{dateLabel(row.addedAt, true)}</small></div> },
+    { key: "staff", title: "المنفذ / الفرع", render: row => <div className="r-cell-stack"><span>{row.employeeName}</span><small>{row.branchName}</small></div> },
+    { key: "cost", title: "تكلفة إضافة المخزون", render: row => money(row.costHalala) },
+    { key: "reason", title: "السبب", render: row => row.reason },
+    { key: "payments", title: "الدفعات الفعلية", render: row => <details><summary>تفاصيل {row.payments.length} دفعة</summary>{row.payments.map(p => <p key={p.id}>{stockAdditionLabels[p.method]}: {money(p.amountHalala)}</p>)}<small>مسجلة يدوياً، لا إثبات تسوية مزود</small></details> },
+  ];
+  const rows = report.stockAdditions ?? [];
+  return <Panel title="إضافة مخزون — حركة مستقلة" note="ليست مخزوناً افتتاحياً أو شراءً من عميل؛ ترفع المخزون وتصرف نقداً أو مصروف مخزون بنكي مرة واحدة."><p className="r-section-note">{rows.length} جهاز · تكلفة {money(rows.reduce((sum, row) => sum + row.costHalala, 0))}. لا تدخل في إجمالي مشتريات العملاء ولا الإيرادات ولا تُكرر بقيد مصروف يدوي.</p><PaginatedTable rows={rows} columns={columns} rowKey={row => row.id} caption="تفاصيل إضافة المخزون" emptyTitle="لا إضافات مخزون في الفترة والبحث" /></Panel>;
 }
 const dispositions: Record<ReportReturn["disposition"], string> = {
   restock: "إعادة للمخزون",

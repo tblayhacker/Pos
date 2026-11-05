@@ -16,6 +16,7 @@ vi.mock("./service", () => ({
   bootstrapOwner: vi.fn(),
   registerAccount: vi.fn(),
   loginAccount: vi.fn(),
+  canonicalLoginIdentifier: vi.fn(),
   logoutSession: vi.fn(),
   requestRecovery: vi.fn(),
   completeRecovery: vi.fn(),
@@ -46,6 +47,7 @@ import * as service from "./service";
 import { AccountError } from "./security";
 import { readLocalSession } from "./sessions";
 import type { LocalSession } from "./sessions";
+import { consumeThrottle } from "./store";
 
 let server: Server;
 let base: string;
@@ -101,9 +103,95 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(readLocalSession).mockResolvedValue(null);
   vi.mocked(service.eligibleBootstrapIdentity).mockResolvedValue(null);
+  vi.mocked(service.canonicalLoginIdentifier).mockImplementation(
+    async identifier => identifier
+  );
+  vi.mocked(consumeThrottle).mockResolvedValue([]);
 });
 
 describe("account REST contract", () => {
+  it("accepts email and username aliases with one canonical account budget and preserves session headers", async () => {
+    vi.mocked(service.canonicalLoginIdentifier).mockResolvedValue(
+      "test.employee"
+    );
+    vi.mocked(service.loginAccount).mockResolvedValue({
+      user,
+      token,
+      id: 1,
+    } as never);
+    const browser = randomBytes(32).toString("base64url");
+    for (const username of [" Test.Employee ", " EMPLOYEE@EXAMPLE.INVALID "]) {
+      const response = await post(
+        "/login",
+        { username, password: password() },
+        {
+          Cookie: `atpos_browser=${browser}`,
+          "X-Forwarded-For": "1.2.3.4",
+        }
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ user, locked: false });
+      expect(response.headers.get("set-cookie")).toMatch(
+        /atpos_session=.*HttpOnly.*Secure.*SameSite=None/
+      );
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(consumeThrottle).toHaveBeenLastCalledWith("login", [
+        { scope: "identifier", value: "test.employee", limit: 10 },
+        { scope: "browser", value: browser, limit: 60 },
+      ]);
+    }
+  });
+  it("gives clients behind the same proxy independent browser buckets, ignoring spoofed IPs", async () => {
+    vi.mocked(service.loginAccount).mockResolvedValue({
+      user,
+      token,
+      id: 1,
+    } as never);
+    const first = await fetch(`${base}/status`);
+    const second = await fetch(`${base}/status`);
+    const cookieA = first.headers.get("set-cookie")!.split(";")[0];
+    const cookieB = second.headers.get("set-cookie")!.split(";")[0];
+    expect(cookieA).not.toBe(cookieB);
+    expect(first.headers.get("set-cookie")).toMatch(
+      /HttpOnly.*Secure.*SameSite=None/
+    );
+    await post(
+      "/login",
+      { username: "test.first", password: password() },
+      { Cookie: cookieA }
+    );
+    await post(
+      "/login",
+      { username: "test.second", password: password() },
+      { Cookie: cookieB, "X-Forwarded-For": "7.8.9.10" }
+    );
+    const calls = vi.mocked(consumeThrottle).mock.calls;
+    expect(calls[0][1][1].scope).toBe("browser");
+    expect(calls[0][1][1].value).not.toBe(calls[1][1][1].value);
+    expect(
+      calls.flatMap(call => call[1]).some(scope => scope.scope === "ip")
+    ).toBe(false);
+  });
+  it("returns precise Retry-After with private error headers and no authenticated cookie", async () => {
+    vi.mocked(consumeThrottle).mockRejectedValueOnce(
+      new AccountError(429, "محاولات كثيرة", 137)
+    );
+    const response = await post("/login", {
+      username: "unknown@example.invalid",
+      password: password(),
+    });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("137");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(response.headers.get("set-cookie")).not.toContain("atpos_session=");
+    expect(await response.json()).toEqual({
+      error: "محاولات كثيرة",
+      retryAfterSeconds: 137,
+    });
+    expect(service.loginAccount).not.toHaveBeenCalled();
+  });
   it("requires the expected principal on every private account mutation, including native calls", async () => {
     vi.mocked(readLocalSession).mockResolvedValue(local);
     const authenticated: [string, unknown][] = [

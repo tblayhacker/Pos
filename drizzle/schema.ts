@@ -1,5 +1,8 @@
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, uniqueIndex, index } from "drizzle-orm/mysql-core";
 
+export { stockAdditions, stockAdditionPayments } from "../server/inventory/schema";
+export { googleAccounts, googleLoginFlows } from "../server/google/schema";
+
 export { deviceMovements, movementPayments, cashDays, cashEntries, cashClosings } from "../server/operations/schema";
 
 export const users = mysqlTable("users", {

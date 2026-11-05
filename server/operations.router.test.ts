@@ -207,9 +207,12 @@ describe("collection, manual confirmation and atomic sale finalization", () => {
   });
   it("rolls back all domain writes if the sale payment write fails", async () => {
     const f = fixture(); openMovement(f); collected(f); f.reject("payments");
-    await expect(operationsRouter.createCaller(ctx).finalizeSale({ movementId: 1, reason: "fixture" })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(operationsRouter.createCaller(ctx).finalizeSale({ movementId: 1, reason: "fixture" })).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
     expect(f.tables.sales).toHaveLength(0); expect(f.tables.saleItems).toHaveLength(0);
     expect(f.tables.inventoryDevices[0].status).toBe("reserved"); expect(f.tables.deviceMovements[0].saleId).toBeNull();
+    f.reject("");
+    await expect(operationsRouter.createCaller(ctx).finalizeSale({ movementId: 1, reason: "fixture" })).resolves.toMatchObject({ saleId: 1, duplicate: false });
+    expect(f.tables.sales).toHaveLength(1); expect(f.tables.saleItems).toHaveLength(1); expect(f.tables.payments).toHaveLength(1);
   });
 });
 

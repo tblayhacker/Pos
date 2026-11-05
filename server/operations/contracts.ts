@@ -244,6 +244,7 @@ export interface CashMethodTotals {
   salesManualRecordedHalala: number;
   salesUnconfirmedHalala: number;
   purchasesHalala: number;
+  stockAdditionsHalala?: number;
   movementRecordedHalala: number;
   movementManualConfirmedHalala: number;
   movementProviderConfirmedHalala: number;
@@ -256,6 +257,7 @@ export interface CashTotals {
   openingHalala: number | null;
   cashSalesHalala: number;
   cashPurchasesHalala: number;
+  cashStockAdditionsHalala?: number;
   cashMovementCollectionsHalala: number;
   cashDepositsHalala: number;
   cashExpensesHalala: number;
@@ -308,6 +310,7 @@ export interface CashPreviewResult extends CashTotals {
   sourceCounts: {
     salesPayments: number;
     purchases: number;
+    stockAdditions: number;
     movementPayments: number;
     entries: number;
   };

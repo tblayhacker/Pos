@@ -1,3 +1,4 @@
+import { readStockAdditions } from "../inventory/router";
 import { TRPCError } from "@trpc/server";
 import type {
   ReportData,
@@ -66,10 +67,12 @@ export async function getReport(
           range,
           now
         );
+        const stockAdditions = (await readStockAdditions(tx, ids, new Date(range.start), new Date(range.end))).map(row => ({ ...row, branchName: authorizedBranches.find(branch => branch.id === row.branchId)?.name ?? "فرع مصرح" }));
         return buildReport(
           {
             branches: authorizedBranches,
             ...trading,
+            stockAdditions,
             sales: attachFinalizedPaymentEvidence(
               trading.sales,
               operations.finalizedSalePayments

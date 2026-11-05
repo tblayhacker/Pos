@@ -10,7 +10,7 @@ import {
   assertExpectedPrincipal,
   assertSafeMutation,
   isNativeClient,
-  requestIp,
+  requestBrowser,
 } from "./security";
 import { accountSchemas } from "./validation";
 import { mailConfigured } from "./mailer";
@@ -48,14 +48,15 @@ async function authenticatedLocal(
 }
 async function throttle(
   req: Request,
+  res: Response,
   action: string,
   identifier: string,
   identifierLimit: number,
-  ipLimit: number
+  browserLimit: number
 ) {
-  await consumeThrottle(action, [
+  return consumeThrottle(action, [
     { scope: "identifier", value: identifier, limit: identifierLimit },
-    { scope: "ip", value: requestIp(req), limit: ipLimit },
+    { scope: "browser", value: requestBrowser(req, res), limit: browserLimit },
   ]);
 }
 export function createAccountRouter() {
@@ -83,6 +84,7 @@ export function createAccountRouter() {
   router.get(
     "/status",
     endpoint(async (req, res) => {
+      requestBrowser(req, res);
       const local = await readLocalSession(req);
       const canBootstrapOwner = local
         ? false
@@ -102,8 +104,13 @@ export function createAccountRouter() {
     "/login",
     endpoint(async (req, res) => {
       const input = parse(accountSchemas.login, req);
-      await throttle(req, "login", input.username, 10, 60);
-      const result = await service.loginAccount(input.username, input.password);
+      const identifier = await service.canonicalLoginIdentifier(input.username);
+      const receipts = await throttle(req, res, "login", identifier, 10, 60);
+      const result = await service.loginAccount(
+        input.username,
+        input.password,
+        receipts?.find(receipt => receipt.scope === "identifier")
+      );
       setSessionCookie(res, result.token);
       const returnToken =
         isNativeClient(req) && req.get("X-ATPOS-Return-Token") === "1";
@@ -121,7 +128,7 @@ export function createAccountRouter() {
       await consumeThrottle("register", [
         { scope: "username", value: input.username, limit: 3 },
         { scope: "email", value: input.email, limit: 3 },
-        { scope: "ip", value: requestIp(req), limit: 10 },
+        { scope: "browser", value: requestBrowser(req, res), limit: 10 },
       ]);
       res.json(await service.registerAccount(input));
     })
@@ -130,7 +137,7 @@ export function createAccountRouter() {
     "/bootstrap",
     endpoint(async (req, res) => {
       const input = parse(accountSchemas.bootstrap, req);
-      await throttle(req, "bootstrap", "owner", 5, 10);
+      await throttle(req, res, "bootstrap", "owner", 5, 10);
       const legacy = await service.eligibleBootstrapIdentity(req);
       if (!legacy)
         throw new AccountError(
@@ -161,7 +168,7 @@ export function createAccountRouter() {
     "/recovery",
     endpoint(async (req, res) => {
       const input = parse(accountSchemas.recovery, req);
-      await throttle(req, "recovery", input.email, 3, 20);
+      await throttle(req, res, "recovery", input.email, 3, 20);
       res.json(await service.requestRecovery(input.email, input.purpose));
     })
   );
@@ -169,7 +176,7 @@ export function createAccountRouter() {
     "/reset",
     endpoint(async (req, res) => {
       const input = parse(accountSchemas.reset, req);
-      await throttle(req, "recovery-confirm", input.email, 10, 40);
+      await throttle(req, res, "recovery-confirm", input.email, 10, 40);
       res.json(
         await service.completeRecovery(
           input.email,
@@ -184,7 +191,7 @@ export function createAccountRouter() {
     "/recover-username",
     endpoint(async (req, res) => {
       const input = parse(accountSchemas.recoverUsername, req);
-      await throttle(req, "recovery-confirm", input.email, 10, 40);
+      await throttle(req, res, "recovery-confirm", input.email, 10, 40);
       res.json(
         await service.completeRecovery(input.email, input.code, "username")
       );
@@ -197,7 +204,7 @@ export function createAccountRouter() {
       const local = await authenticatedLocal(req, {
         allowPending: true,
       });
-      await throttle(req, "verify-email", String(local.user.id), 3, 20);
+      await throttle(req, res, "verify-email", String(local.user.id), 3, 20);
       res.json(await service.requestEmailVerification(local));
     })
   );
@@ -210,6 +217,7 @@ export function createAccountRouter() {
       });
       await throttle(
         req,
+        res,
         "verify-email-confirm",
         String(local.user.id),
         10,
@@ -247,7 +255,7 @@ export function createAccountRouter() {
         allowLocked: true,
         allowPending: true,
       });
-      await throttle(req, "unlock", String(local.session.id), 20, 100);
+      await throttle(req, res, "unlock", String(local.session.id), 20, 100);
       const result = await service.unlockSession(local, input.pin);
       if (result.reauthRequired) clearSessionCookie(res);
       res.json(result);
@@ -260,7 +268,14 @@ export function createAccountRouter() {
       const local = await authenticatedLocal(req, {
         allowPending: true,
       });
-      await throttle(req, "credential-check", String(local.user.id), 10, 40);
+      await throttle(
+        req,
+        res,
+        "credential-check",
+        String(local.user.id),
+        10,
+        40
+      );
       res.json(await service.setPin(local, input.password, input.pin));
     })
   );
@@ -271,7 +286,14 @@ export function createAccountRouter() {
       const local = await authenticatedLocal(req, {
         allowPending: true,
       });
-      await throttle(req, "credential-check", String(local.user.id), 10, 40);
+      await throttle(
+        req,
+        res,
+        "credential-check",
+        String(local.user.id),
+        10,
+        40
+      );
       const result = await service.changePassword(
         local,
         input.currentPassword,
@@ -323,7 +345,16 @@ export function createAccountRouter() {
   router.use(
     (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
       if (error instanceof AccountError) {
-        res.status(error.status).json({ error: error.message });
+        if (error.status === 429 && error.retryAfterSeconds)
+          res.set("Retry-After", String(error.retryAfterSeconds));
+        res
+          .status(error.status)
+          .json({
+            error: error.message,
+            ...(error.status === 429 && error.retryAfterSeconds
+              ? { retryAfterSeconds: error.retryAfterSeconds }
+              : {}),
+          });
         return;
       }
       const type = (error as { type?: string })?.type;

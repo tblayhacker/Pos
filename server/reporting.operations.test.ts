@@ -105,6 +105,7 @@ function cashPreview(): CashPreviewResult {
     sourceCounts: {
       salesPayments: 1,
       purchases: 1,
+      stockAdditions: 0,
       movementPayments: 1,
       entries: 1,
     },

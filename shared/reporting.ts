@@ -88,6 +88,12 @@ export type ReportPurchase = ReportDevice & {
   isTradeIn: boolean;
   status: "pending_sync" | "completed";
 };
+export type ReportStockAddition = ReportDevice & {
+  id: number; source: "stockAddition"; transactionId: string; branchId: number; branchName: string;
+  addedAt: string; date: string; employeeName: string; createdBy: number;
+  costHalala: number; suggestedPriceHalala: number | null; reason: string;
+  payments: { id: number; method: "cash" | "bank_transfer" | "other"; amountHalala: number }[];
+};
 export type ReportReturn = ReportDevice & {
   id: number;
   saleId: number;
@@ -186,6 +192,7 @@ export type ReportCashSummary = {
   openingHalala: number | null;
   salesCashHalala: number;
   purchasesCashHalala: number;
+  stockAdditionsCashHalala?: number;
   pendingCollectionsCashHalala: number;
   otherReceiptsHalala: number;
   expensesHalala: number;
@@ -228,6 +235,7 @@ export type ReportData = {
   paymentBreakdown: ReportPaymentBreakdown[];
   sales: ReportSale[];
   purchases: ReportPurchase[];
+  stockAdditions?: ReportStockAddition[];
   returns: ReportReturn[];
   movements: {
     /** Current open positions regardless of dispatch date, NOT a period flow. */

@@ -53,10 +53,10 @@ const unifiedFields = z.object({
   destinationBranchName: z.string().max(120).nullable(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
 }).strict();
-const formSchemas = { sale: unifiedFields, purchase: unifiedFields, customer: unifiedFields, movement: unifiedFields };
+const formSchemas = { sale: unifiedFields, purchase: unifiedFields, stockAddition: unifiedFields, customer: unifiedFields, movement: unifiedFields };
 export type FormKind = keyof typeof formSchemas;
 
-const formInput = z.object({ formKind: z.enum(["sale", "purchase", "customer", "movement"]), text: z.string().trim().min(1).max(4000), context: z.string().max(1000).optional() }).strict();
+const formInput = z.object({ formKind: z.enum(["sale", "purchase", "stockAddition", "customer", "movement"]), text: z.string().trim().min(1).max(4000), context: z.string().max(1000).optional() }).strict();
 type Identifiers = { imei: string | null; phone: string | null; identityNumber: string | null; paymentReference: string | null };
 
 function latinDigits(value: string): string {
@@ -89,6 +89,7 @@ export function redactSensitiveIdentifiers(text: string): string {
 const fieldDescriptions: Record<FormKind, string> = {
   sale: 'name, company, model, color, capacity, condition(new|used), amountRiyal لسعر الجهاز/البيع الصريح، paymentTotalRiyal لإجمالي المستحق الصريح فقط عند ذكر إجمالي الفاتورة، paymentMethod, payments مصفوفة تقسيم دفعات صريح فقط (حتى 10 عناصر، كل عنصر {method, amountRiyal} والمبلغ null إن لم يُذكر). إذا لم يذكر المستخدم تقسيم دفعات صريحاً فأعد []. لا تخمن المبالغ ولا توزع المتبقي. imeiLast4 عند التصريح. customerKind customer|supplier عند التصريح فقط.',
   purchase: 'name للمورد, company, model, color, capacity, condition(new|used), amountRiyal, paymentMethod, payments: []، purchasedAt(YYYY-MM-DD أو YYYY-MM-DDTHH:mm بتوقيت الرياض إذا صريح؛ لا تخمن الوقت). customerKind supplier عند التصريح.',
+  stockAddition: 'إضافة مخزون مستقلة بلا بائع أو عميل أو هوية أو هاتف: name, identityNumber, phone, customerKind كلها null. company, model, color, capacity, condition(new|used), amountRiyal تكلفة الجهاز الصريحة، paymentTotalRiyal إجمالي التكلفة الصريح، paymentMethod, payments تقسيم دفعات صريح فقط وكل مبلغ غير مذكور null دون توزيع أو تخمين. الطرق cash|bank_transfer|other دفع فعلي وليست استبدالاً؛ إن ذكرت طريقة غير مدعومة حذر للمراجعة. purchasedAt تاريخ/وقت الإضافة الصريح بتوقيت الرياض، reason السبب الصريح إلزامي. لا تحذر عن عميل أو بائع أو هوية ناقصة.',
   customer: 'name, customerKind(customer|supplier), phone, identityNumber, payments: [].',
   movement: 'movementKind(transfer|custody|pending_sale|repair), recipient, reason, dueDate(YYYY-MM-DD فقط إن صريح), destinationBranchName, amountRiyal, paymentMethod عند التصريح بتسجيل تحصيل، paymentReference عند ذكر مرجع تحصيل صراحة، payments: [].',
 };
@@ -191,8 +192,9 @@ export const assistantRouter = router({
       if ("phone" in fields) fields.phone = identifiers.phone;
       if ("identityNumber" in fields) fields.identityNumber = identifiers.identityNumber;
       if ("paymentReference" in fields) fields.paymentReference = identifiers.paymentReference;
-      const warnings = [...paymentWarnings(envelope.data.fields.payments, envelope.data.fields.paymentTotalRiyal), ...envelope.data.warnings];
-      if ((kind === "sale" || kind === "purchase" || kind === "movement") && !identifiers.imei) warnings.push("لم يُستخرج IMEI كامل بوضوح من النص.");
+      if (kind === "stockAddition") { fields.name = null; fields.identityNumber = null; fields.phone = null; fields.customerKind = null; }
+      const warnings = [...paymentWarnings(envelope.data.fields.payments, kind === "stockAddition" ? envelope.data.fields.amountRiyal : envelope.data.fields.paymentTotalRiyal), ...(kind === "stockAddition" ? envelope.data.warnings.filter(warning => !/(العميل|البائع|المورد|الهوية|الهاتف)/.test(warning)) : envelope.data.warnings)];
+      if ((kind === "sale" || kind === "purchase" || kind === "stockAddition" || kind === "movement") && !identifiers.imei) warnings.push("لم يُستخرج IMEI كامل بوضوح من النص.");
       if (kind === "customer" && !identifiers.phone && !identifiers.identityNumber) warnings.push("لم يُستخرج رقم هاتف أو هوية موسوم بوضوح.");
       if (warnings.length > 8) warnings.length = 8;
       return { formKind: kind, fields, summary: envelope.data.summary, warnings };

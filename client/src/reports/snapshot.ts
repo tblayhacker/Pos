@@ -60,6 +60,7 @@ export function acceptsReport(
     report.branchSummaries.every(row => selected.has(row.id)) &&
     report.sales.every(row => selected.has(row.branchId)) &&
     report.purchases.every(row => selected.has(row.branchId)) &&
+    (report.stockAdditions ?? []).every(row => selected.has(row.branchId)) &&
     report.returns.every(row => selected.has(row.branchId)) &&
     report.movements.currentOpen.every(movementInScope) &&
     report.movements.history.every(movementInScope) &&

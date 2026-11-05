@@ -339,6 +339,7 @@ export async function readOperationalRecords(
     openingHalala: preview.openingHalala,
     salesCashHalala: preview.cashSalesHalala,
     purchasesCashHalala: preview.cashPurchasesHalala,
+    stockAdditionsCashHalala: preview.cashStockAdditionsHalala ?? 0,
     pendingCollectionsCashHalala: preview.cashMovementCollectionsHalala,
     otherReceiptsHalala: preview.cashDepositsHalala,
     expensesHalala: preview.cashExpensesHalala,

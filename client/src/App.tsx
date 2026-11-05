@@ -40,7 +40,7 @@ import {
   getQueueCount,
   readQueue,
   removeQueued,
-  markConflicted,
+  quarantineQueuedConflict,
   getConflictCount,
 } from "@/lib/offlineQueue";
 import GlobalSearch from "@/components/GlobalSearch";
@@ -176,6 +176,7 @@ function Workspace({
   const api = trpc.useUtils();
   const syncSales = trpc.sales.create.useMutation();
   const syncPurchases = trpc.purchases.create.useMutation();
+  const syncStockAdditions = trpc.stockAdditions.create.useMutation();
   const syncLock = useRef(false);
   const draftDirty = useRef(false);
   const currentOwner = useRef(auth.user?.id);
@@ -268,6 +269,8 @@ function Workspace({
               >[0]),
               status: "completed",
             });
+          else if (operation.kind === "stockAddition")
+            await syncStockAdditions.mutateAsync({ ...(operation.payload as Parameters<typeof syncStockAdditions.mutateAsync>[0]), status: "completed" });
           else
             await syncPurchases.mutateAsync({
               ...(operation.payload as Parameters<
@@ -275,16 +278,16 @@ function Workspace({
               >[0]),
               status: "completed",
             });
-          await removeQueued(operation.id, owner);
+          await removeQueued(operation.id, owner, operation);
         } catch (error) {
           const code = (error as { data?: { code?: string } })?.data?.code;
           if (code === "CONFLICT") {
-            await markConflicted(operation.id, owner);
+            const quarantined = await quarantineQueuedConflict(operation, owner, error);
             const payload = operation.payload as {
               transactionId?: string;
               branchId?: number;
             };
-            if (payload.transactionId && payload.branchId)
+            if (quarantined && payload.transactionId && payload.branchId)
               try {
                 await reportConflict.mutateAsync({
                   transactionId: payload.transactionId,
@@ -305,6 +308,10 @@ function Workspace({
         api.sales.list.invalidate(),
         api.purchases.list.invalidate(),
         api.inventory.list.invalidate(),
+        api.inventory.search.invalidate(),
+        api.stockAdditions.list.invalidate(),
+        api.reports.report.invalidate(),
+        api.cashDesk.preview.invalidate(),
       ]);
     } catch {
       /* A failing queue is never cleared silently. */
@@ -419,6 +426,7 @@ function Workspace({
         ownerId={auth.user.id}
         branch={currentBranch}
         online={online && accessible}
+        onQueueChange={() => void refreshQueueCount()}
       />
     );
   else if (currentPath === "/purchases")

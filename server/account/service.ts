@@ -35,10 +35,17 @@ import {
   sessionIsLocked,
   type LocalSession,
 } from "./sessions";
-import { accountDatabase, audit, type AccountTx } from "./store";
-import { OWNER_EMAIL, OWNER_USERNAME } from "./validation";
+import {
+  accountDatabase,
+  audit,
+  refundLoginThrottle,
+  type AccountTx,
+  type ThrottleReceipt,
+} from "./store";
+import { normalizeIdentifier, OWNER_EMAIL, OWNER_USERNAME } from "./validation";
 
-const INVALID_LOGIN = "اسم المستخدم أو كلمة المرور غير صحيحة";
+const INVALID_LOGIN =
+  "البريد الإلكتروني أو اسم المستخدم أو كلمة المرور غير صحيحة";
 const INVALID_CODE = "الرمز غير صحيح أو منتهي الصلاحية";
 export const RECOVERY_MESSAGE =
   "لا نؤكد وجود الحساب لأسباب أمنية. إذا كان البريد موثقاً والإرسال متاحاً فسيصلك رمز التحقق؛ إذا لم يصل فتحقق من البريد غير المرغوب أو حاول لاحقاً";
@@ -215,13 +222,39 @@ export async function registerAccount(input: {
   }
   return { success: true, status: "pending" as const };
 }
-export async function loginAccount(username: string, password: string) {
+function loginMatch(identifier: string) {
+  const normalized = normalizeIdentifier(identifier);
+  return eq(
+    normalized.includes("@")
+      ? accountCredentials.email
+      : accountCredentials.username,
+    normalized
+  );
+}
+/** Internal-only lookup; the canonical stored username keeps existing account
+ * protection and collapses email/username/case aliases into the SAME bucket. */
+export async function canonicalLoginIdentifier(
+  identifier: string
+): Promise<string> {
+  const db = await accountDatabase();
+  const [credentials] = await db
+    .select({ username: accountCredentials.username })
+    .from(accountCredentials)
+    .where(loginMatch(identifier))
+    .limit(1);
+  return credentials?.username ?? normalizeIdentifier(identifier);
+}
+export async function loginAccount(
+  identifier: string,
+  password: string,
+  receipt?: ThrottleReceipt
+) {
   const db = await accountDatabase();
   const result = await db.transaction(async tx => {
     const [credentials] = await tx
       .select()
       .from(accountCredentials)
-      .where(eq(accountCredentials.username, username))
+      .where(loginMatch(identifier))
       .limit(1)
       .for("update");
     const valid = await verifyOrDummy(password, credentials?.passwordHash);
@@ -239,6 +272,7 @@ export async function loginAccount(username: string, password: string) {
       .set({ lastSignedIn: new Date() })
       .where(eq(users.id, user.id));
     await audit(tx, user.id, user.id, "session_logged_in");
+    await refundLoginThrottle(tx, credentials.username, receipt);
     return { user: sanitizeUser(user, credentials), ...session };
   });
   if (!result) throw new AccountError(401, INVALID_LOGIN);

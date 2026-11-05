@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft,
@@ -13,9 +13,13 @@ import {
 import {
   accountApi,
   accountErrorMessage,
+  AccountApiError,
+  formatRetryCountdown,
+  retrySecondsRemaining,
   validateNewPassword,
   type AccountStatus,
 } from "./api";
+import { GoogleLoginButton } from "./GoogleLoginButton";
 import {
   AccountBrand,
   AccountField,
@@ -131,11 +135,16 @@ function Heading({
   );
 }
 
-async function finishAuthentication(onAuthenticated: AccountGateProps["onAuthenticated"]) {
+async function finishAuthentication(
+  onAuthenticated: AccountGateProps["onAuthenticated"]
+) {
   const result = await onAuthenticated();
   if (result && typeof result === "object" && "data" in result) {
     const status = (result as { data?: AccountStatus }).data;
-    if (status?.hasSession === false) throw new Error("لم يحتفظ المتصفح بجلسة الدخول. افتح المعاينة في نافذة مستقلة أو اسمح بملفات تعريف الارتباط لهذا الموقع ثم أعد المحاولة.");
+    if (status?.hasSession === false)
+      throw new Error(
+        "لم يحتفظ المتصفح بجلسة الدخول. افتح المعاينة في نافذة مستقلة أو اسمح بملفات تعريف الارتباط لهذا الموقع ثم أعد المحاولة."
+      );
   }
 }
 
@@ -144,9 +153,22 @@ function LoginForm({ status, onAuthenticated }: AccountGateProps) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [remaining, setRemaining] = useState(0);
+  useEffect(() => {
+    if (!retryUntil) return;
+    const update = () => {
+      const seconds = retrySecondsRemaining(retryUntil);
+      setRemaining(seconds);
+      if (!seconds) setRetryUntil(0);
+    };
+    update();
+    const timer = window.setInterval(update, 250);
+    return () => window.clearInterval(timer);
+  }, [retryUntil]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || retrySecondsRemaining(retryUntil) > 0) return;
     setError("");
     setBusy(true);
     try {
@@ -154,7 +176,14 @@ function LoginForm({ status, onAuthenticated }: AccountGateProps) {
       setPassword("");
       await finishAuthentication(onAuthenticated);
     } catch (cause) {
-      setError(accountErrorMessage(cause));
+      if (
+        cause instanceof AccountApiError &&
+        cause.status === 429 &&
+        cause.retryAfterSeconds
+      ) {
+        setRetryUntil(Date.now() + cause.retryAfterSeconds * 1000);
+        setRemaining(cause.retryAfterSeconds);
+      } else setError(accountErrorMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -162,12 +191,12 @@ function LoginForm({ status, onAuthenticated }: AccountGateProps) {
   return (
     <>
       <Heading eyebrow="مرحباً بعودتك" title="ادخل إلى مساحة عملك">
-        استخدم اسم المستخدم وكلمة المرور الخاصة بك، وليس البريد الإلكتروني.
+        استخدم بريد حسابك وكلمة مرور A.T POS. يمكنك أيضاً الدخول باسم المستخدم.
       </Heading>
       <form onSubmit={submit} className="atpos-auth-form" aria-busy={busy}>
         <fieldset disabled={busy} className="atpos-auth-fieldset">
           <AccountField
-            label="اسم المستخدم"
+            label="البريد الإلكتروني أو اسم المستخدم"
             name="username"
             value={username}
             onChange={event => setUsername(event.target.value.toLowerCase())}
@@ -176,12 +205,11 @@ function LoginForm({ status, onAuthenticated }: AccountGateProps) {
             spellCheck={false}
             dir="ltr"
             required
-            maxLength={40}
-            pattern="[a-z0-9._-]{3,40}"
+            maxLength={320}
             autoFocus
           />
           <AccountField
-            label="كلمة المرور"
+            label="كلمة مرور A.T POS"
             name="password"
             value={password}
             onChange={event => setPassword(event.target.value)}
@@ -197,10 +225,17 @@ function LoginForm({ status, onAuthenticated }: AccountGateProps) {
           <Link href="/forgot-username">نسيت اسم المستخدم؟</Link>
         </div>
         {error && <AccountNotice tone="error">{error}</AccountNotice>}
-        <SubmitButton busy={busy}>
+        {remaining > 0 && (
+          <AccountNotice tone="warning">
+            محاولات كثيرة. {formatRetryCountdown(remaining)}. لا تحتاج إلى تكرار
+            الطلب؛ القفل لا يمتد بمحاولة مرفوضة.
+          </AccountNotice>
+        )}
+        <SubmitButton busy={busy} disabled={remaining > 0}>
           تسجيل الدخول <ArrowLeft size={18} />
         </SubmitButton>
       </form>
+      <GoogleLoginButton disabled={busy} />
       <div className="atpos-auth-divider">
         <span>حساب جديد</span>
       </div>

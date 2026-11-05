@@ -84,6 +84,7 @@ function CashCard({ branch }: { branch: ReportCashSummary }) {
         />
         <Line label="مقبوضات نقدية أخرى" value={branch.otherReceiptsHalala} />
         <Line label="نقد المشتريات (صرف)" value={branch.purchasesCashHalala} />
+        <Line label="إضافة مخزون — صرف نقدي مستقل" value={branch.stockAdditionsCashHalala ?? 0} />
         <Line label="مصروفات نقدية" value={branch.expensesHalala} />
         <Line label="سحوبات نقدية" value={branch.withdrawalsHalala} />
         <Line label="ردود نقدية فعلية" value={branch.refundsHalala} />

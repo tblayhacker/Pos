@@ -319,6 +319,7 @@ export default function CashDeskPage({
               />
               <KV label="+ إيداعات الصندوق" amount={data.cashDepositsHalala} />
               <KV label="− مشتريات نقدية" amount={data.cashPurchasesHalala} />
+              <KV label="− إضافة مخزون نقدية" amount={data.cashStockAdditionsHalala ?? 0} />
               <KV label="− مصروفات نقدية" amount={data.cashExpensesHalala} />
               <KV label="− مبالغ رُدت فعلياً" amount={data.cashRefundsHalala} />
               <KV
@@ -458,6 +459,7 @@ export default function CashDeskPage({
                     <th>مبيعات مسجلة</th>
                     <th>مبيعات بحالة انتظار</th>
                     <th>مشتريات</th>
+                    <th>إضافة مخزون — صرف مستقل</th>
                     <th>تحصيل معلق مسجل</th>
                     <th>تحصيل راجعه المدير</th>
                     <th>تحصيل مؤكد من المزود</th>
@@ -473,6 +475,7 @@ export default function CashDeskPage({
                       <td>{formatSar(row.salesRecordedHalala)}</td>
                       <td>{formatSar(row.salesUnconfirmedHalala)}</td>
                       <td>{formatSar(row.purchasesHalala)}</td>
+                      <td>{formatSar(row.stockAdditionsHalala ?? 0)}</td>
                       <td>{formatSar(row.movementRecordedHalala)}</td>
                       <td>{formatSar(row.movementManualConfirmedHalala)}</td>
                       <td>{formatSar(row.movementProviderConfirmedHalala)}</td>

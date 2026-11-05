@@ -15,6 +15,7 @@ import type {
   ReportReturn,
   ReportSale,
   ReportSummary,
+  ReportStockAddition,
 } from "../../shared/reporting";
 import { inventorySearchTerms } from "../pos.helpers";
 import { reportDateKeys, REPORT_ROW_LIMIT } from "./dates";
@@ -194,6 +195,7 @@ export type ReportRecords = {
   branches: ReportBranch[];
   sales: ReportSale[];
   purchases: ReportPurchase[];
+  stockAdditions?: ReportStockAddition[];
   returns: ReportReturn[];
   currentOpen: ReportMovement[];
   movementHistory: ReportMovement[];
@@ -430,6 +432,7 @@ export function buildReport(
     ),
     sales,
     purchases,
+    stockAdditions: (records.stockAdditions ?? []).filter(row => matchesReportSearch(search, [row.transactionId, row.employeeName, row.branchName, row.reason, ...deviceValues(row)])),
     returns,
     movements: {
       currentOpen,
@@ -484,5 +487,6 @@ export function buildReport(
     },
   };
   report.insights = buildInsights(report);
+  if (report.stockAdditions?.length) report.insights.push({ id: "stock-addition-period", severity: "info", title: "إضافة مخزون مستقلة عن المشتريات والإيراد", text: `سُجلت ${report.stockAdditions.length} إضافة بتكلفة ${riyal(report.stockAdditions.reduce((sum, row) => sum + row.costHalala, 0))}. تزيد المخزون بالتكلفة، وتصرف دفعات النقد من الصندوق والتحويلات كمصروف مخزون بنكي؛ لا تدخل مرة أخرى في مشتريات العملاء أو المصروفات اليدوية.`, target: { tab: "purchases" } });
   return report;
 }
